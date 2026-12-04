@@ -241,8 +241,8 @@ const typDiffText=(f,t)=>typDiff(f,t).map(d=>d.label).join(", ");
 // Angaben bei geändertem Typ: Fensterwert leer oder gleich dem alten Typwert → folgt dem neuen; sonst bleibt er (Abweichung)
 function typDataUpd(f,oldT,newT){const set=[],keep=[],o=oldT||{};
   TYP_FIELDS.forEach(k=>{const a=_sv((o.data||{})[k]),n=_sv((newT.data||{})[k]),as=(o.sources||{})[k]||"",ns=(newT.sources||{})[k]||"",v=_sv((f.data||{})[k]),vs=(f.sources||{})[k]||"";
-    const tc=a!==n||as!==ns;   // nur geänderte Typwerte werden weitergegeben; leere Fensterwerte erben immer
-    if(v===""){if(n)set.push({k,val:n,src:ns});}else if(v===a&&tc){if(v!==n||vs!==ns)set.push({k,val:n,src:ns});}else if(tc&&v!==n)keep.push({k,fen:v,typ:n});});
+    const tc=a!==n||as!==ns;   // nur geänderte Typwerte werden weitergegeben; leere Fensterwerte erben immer; ändert sich am Typ nur die Quelle, bleibt eine eigene Quelle des Fensters
+    if(v===""){if(n)set.push({k,val:n,src:ns});}else if(v===a&&tc){if(v!==n||(vs!==ns&&(!vs||vs===as)))set.push({k,val:n,src:ns});}else if(tc&&v!==n)keep.push({k,fen:v,typ:n});});
   RM_KEYS.forEach(k=>{const a=rmGet(o.rahmenmasse,k),n=rmGet(newT.rahmenmasse,k),v=rmGet(f.rahmenmasse,k);
     if(v===""){if(n)set.push({k:"rm."+k,val:n});}else if(v===a&&a!==n)set.push({k:"rm."+k,val:n});else if(a!==n&&v!==n)keep.push({k:"rm."+k,fen:v,typ:n});});
   return {set,keep};}
@@ -263,10 +263,12 @@ function typGeoUpd(f,oldTG,newTG){const ig=f.geometrie?normalizeGeo(f.geometrie)
 // Typ ändern: alle Fenster des Typs nachführen (verändert p). Bericht je Fenster; skipLoss: Fenster, bei denen Verglasungen mit Inhalt wegfielen, bleiben unverändert (dann abweichend)
 function typApply(p,typId,newT,o){o=o||{};const i=(p.typen||[]).findIndex(t=>t.id===typId);if(i<0)return null;const oldT=p.typen[i],rows=[],photoIds=[];
   typFenster(p,typId).forEach(({r,f})=>{const du=typDataUpd(f,oldT,newT),gu=typGeoUpd(f,oldT.geometrie,newT.geometrie);let res=null;
-    if(gu.status!=="skip"&&gu.status!=="gleich"&&!f.isVg)res=geoSyncVg(gu.geo,f.verglasungen,{tpl:(f.verglasungen||[])[0],drop:gu.drop});
+    const ohne=!fenSkizze(f)&&geoLeaves(gu.geo).length===1&&(f.verglasungen||[]).length>1;   // ohne Skizze führt die Zahl der Verglasungen – nicht auf ein Feld kürzen
+    if(gu.status!=="skip"&&gu.status!=="gleich"&&!f.isVg&&!ohne)res=geoSyncVg(gu.geo,f.verglasungen,{tpl:(f.verglasungen||[])[0],drop:gu.drop});
     const lost=res?res.removed.map(v=>({id:v.id,nr:v.nr,inh:vgInhalt(v)})):[];const loss=lost.some(x=>x.inh);
     const row={rId:r.id,fId:f.id,nr:f.nr,raum:r.raumnummer||r.raumId||"",geo:gu.status,set:du.set,keep:du.keep,lost,created:res?res.created:0,skipped:!!(o.skipLoss&&loss)};rows.push(row);
-    if(row.skipped)return;typDataApply(f,du.set);if(res){photoIds.push(...res.removed.flatMap(v=>photoIdsIn(v)));f.geometrie=res.geo;f.verglasungen=JSON.parse(JSON.stringify(res.verglasungen));}});
+    if(row.skipped)return;typDataApply(f,du.set);if(res){photoIds.push(...res.removed.flatMap(v=>photoIdsIn(v)));f.geometrie=res.geo;f.verglasungen=JSON.parse(JSON.stringify(res.verglasungen));}
+    else if(ohne&&!f.isVg&&gu.status!=="skip"&&gu.status!=="gleich")f.geometrie=geoStripVg(gu.geo);});
   p.typen[i]=typNorm({...newT,id:typId});return {rows,photoIds};}
 // Dasselbe als Vorschau (verändert p nicht)
 function typPlan(p,typId,newT,o){return typApply(JSON.parse(JSON.stringify(p)),typId,newT,o);}
@@ -275,22 +277,30 @@ function typAssign(f,t,o){o=o||{};f.typ=t.id;const set=[];
   TYP_FIELDS.forEach(k=>{const n=_sv((t.data||{})[k]);if(n&&!_sv((f.data||{})[k]))set.push({k,val:n,src:(t.sources||{})[k]||""});});
   RM_KEYS.forEach(k=>{const n=rmGet(t.rahmenmasse,k);if(n&&!rmGet(f.rahmenmasse,k))set.push({k:"rm."+k,val:n});});typDataApply(f,set);
   if(f.isVg)return {removed:[],created:0,geo:"keine"};
-  const ig=f.geometrie?normalizeGeo(f.geometrie):null,tk=geoLeaves(t.geometrie).map(l=>l.node.k);
-  if(ig&&geoShape(ig)===geoShape(t.geometrie)){let i=0;f.geometrie=geoMapLeaves(ig,l=>({...l,k:tk[i++]}));return {removed:[],created:0,geo:"gleich"};}
+  const ig=f.geometrie?normalizeGeo(f.geometrie):newGeo(),tk=geoLeaves(t.geometrie).map(l=>l.node.k);
+  if(geoShape(ig)===geoShape(t.geometrie)){let i=0;f.geometrie=geoMapLeaves(ig,l=>({...l,k:tk[i++]}));return {removed:[],created:0,geo:"gleich"};}
   if(o.geo==="eigen")return {removed:[],created:0,geo:"eigen"};
+  if(!fenSkizze(f)&&tk.length===1&&(f.verglasungen||[]).length>1){f.geometrie=geoStripVg(t.geometrie);return {removed:[],created:0,geo:"typ"};}   // ohne Skizze führt die Zahl der Verglasungen
   const res=geoSyncVg(geoStripVg(t.geometrie),f.verglasungen,{tpl:(f.verglasungen||[])[0]});f.geometrie=res.geo;f.verglasungen=JSON.parse(JSON.stringify(res.verglasungen));
   return {removed:res.removed,created:res.created,geo:"typ"};}
 // Neuer Typ aus einem Fenster (Aufbau ohne Verknüpfungen, Konstruktionsangaben samt Quelle, Rahmenmaße)
 function typFromFen(f,o){o=o||{};const data={},sources={};TYP_FIELDS.forEach(k=>{const v=_sv((f.data||{})[k]);if(v){data[k]=v;if((f.sources||{})[k])sources[k]=f.sources[k];}});
   return typNorm({kurz:o.kurz||"",name:o.name||"",geometrie:f.geometrie||newGeo(),data,sources,rahmenmasse:f.rahmenmasse||{}});}
 function nextTypKurz(p){let mx=0;((p&&p.typen)||[]).forEach(t=>{const m=/^T(\d+)$/i.exec(_sv(t.kurz));if(m)mx=Math.max(mx,+m[1]);});return "T"+String(mx+1).padStart(2,"0");}
-// Neue Typ-Skizze aus der geänderten Skizze eines Typ-Fensters: vorhandene Feldschlüssel bleiben (nach einer Vorlage ohne Schlüssel: der Reihe nach), neue Felder neue Schlüssel
-function typGeoFromEdit(oldG,ng,kSeq){let g=normalizeGeo(ng);if(!geoLeaves(g).some(l=>l.node.k)){const ok=geoLeaves(oldG||newGeo()).map(l=>l.node.k);let i=0;g=geoMapLeaves(g,l=>({...l,k:ok[i++]||""}));}
+// Neue Typ-Skizze aus der geänderten Skizze eines Typ-Fensters: vorhandene Feldschlüssel bleiben (nach einer Vorlage ohne Schlüssel: der Reihe nach), neue Felder neue Schlüssel.
+// oldG = bisherige Typ-Skizze; cg = bisherige Skizze des Fensters (gleicher Aufbau wie der Typ). Mit cg zählt, welche Verglasung in welchem Typ-Feld lag –
+// so bleiben die Schlüssel des Typs auch dann, wenn das Fenster seine Schlüssel verloren hat oder fremde trägt (sonst verlören die anderen Fenster des Typs Verglasungen).
+function typGeoFromEdit(oldG,ng,kSeq,cg){let g=normalizeGeo(ng);const ok=geoLeaves(oldG||newGeo()).map(l=>l.node.k),cl=cg?geoLeaves(cg):[],byVg={};
+  if(cl.length===ok.length)cl.forEach((l,i)=>{if(l.node.vg&&ok[i])byVg[l.node.vg]=ok[i];});
+  if(geoLeaves(g).some(l=>byVg[l.node.vg])){const fest=new Set(Object.values(byVg)),gilt=new Set(ok.filter(Boolean));g=geoMapLeaves(g,l=>({...l,k:byVg[l.vg]||(l.k&&gilt.has(l.k)&&!fest.has(l.k)?l.k:"")}));}
+  else if(!geoLeaves(g).some(l=>l.node.k)){let i=0;g=geoMapLeaves(g,l=>({...l,k:ok[i++]||""}));}
   return geoEnsureKeys(geoStripVg(g),kSeq);}
 // Nummernstamm vor «-» bzw. Leerzeichen, nur mit Ziffer (FE09-E.01 → FE09; F1, S01 → keiner)
 function typStem(nr){const m=String(nr||"").trim().match(/^([^-\s]+)[-\s]/);return m&&/\d/.test(m[1])?m[1]:"";}
+// … im Raum r: Stamm = Raumnummer (Schema R02.01-1) ist kein Typ-Kürzel
+function typStemR(nr,r){const st=typStem(nr),k=st.toLowerCase();return st&&r&&(k===_sv(r.raumnummer).toLowerCase()||k===_sv(r.raumId).toLowerCase())?"":st;}
 // Vorschläge: Fenster ohne Typ je Nummernstamm; Aufteilung = häufigster Aufbau, Angaben = bei allen gleiche Werte
-function typSuggest(p){const g={};((p&&p.rooms)||[]).forEach(r=>(r.fenster||[]).forEach(f=>{if(f.isVg||f.typ)return;const st=typStem(f.nr);if(st)(g[st]=g[st]||[]).push(f);}));
+function typSuggest(p){const g={};((p&&p.rooms)||[]).forEach(r=>(r.fenster||[]).forEach(f=>{if(f.isVg||f.typ)return;const st=typStemR(f.nr,r);if(st)(g[st]=g[st]||[]).push(f);}));
   const have=new Set(((p&&p.typen)||[]).map(t=>_sv(t.kurz).toLowerCase()));
   return Object.entries(g).filter(([st])=>!have.has(st.toLowerCase())).map(([st,fs])=>{const cnt={};fs.forEach(f=>{const x=geoShape(f.geometrie||newGeo());cnt[x]=(cnt[x]||0)+1;});
     const best=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0],ref=fs.find(f=>geoShape(f.geometrie||newGeo())===best);
@@ -321,6 +331,8 @@ function geoSyncVg(geo,vgs,o){o=o||{};const g=normalizeGeo(geo),list=vgs||[],dro
 // Rückgabe zusätzlich expect = Zahl der gewollt entfernten Verglasungen (Feld entfernen); mehr entfernte → Rückfrage
 function fenGeoApply(f,ng,op){const vgs=(f&&f.verglasungen)||[];if(!f||f.isVg||!op)return {geo:ng,verglasungen:vgs,removed:[],created:0,expect:0};
   const old=normalizeGeo(f.geometrie);let tpl=vgs[0],drop=[];
+  if(op.t==="add"&&op.path!=null){const used=new Set(geoLeaves(ng).map(l=>l.node.vg).filter(Boolean)),free=vgs.filter(v=>!used.has(v.id));   // sonst wanderte V1 samt Messwerten ins neue Oberlicht
+    ng=geoMapLeaves(ng,(l,p)=>p===op.path||l.vg||!free.length?l:{...l,vg:free.shift().id});}
   if(op.t==="split"){const n=geoNode(old,op.path);const v=n&&geoIsLeaf(n)&&vgs.find(x=>x.id===n.vg);if(v)tpl=v;}
   if(op.t==="remove"){const n=geoNode(old,op.path);if(n){const still=new Set(geoLeaves(ng).map(l=>l.node.vg));drop=[...new Set(geoLeaves({tree:n}).map(l=>l.node.vg))].filter(id=>id&&!still.has(id));}}
   return {...geoSyncVg(ng,vgs,{tpl,drop}),expect:drop.filter(id=>vgs.some(v=>v.id===id)).length};}
@@ -430,10 +442,19 @@ const PSTORE="photos";
 let _dbP=null;
 function openDB(){if(_dbP)return _dbP;_dbP=new Promise((res,rej)=>{const r=indexedDB.open(DB_NAME,5);
   r.onupgradeneeded=e=>{const db=e.target.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE,{keyPath:"id"});if(!db.objectStoreNames.contains(PSTORE))db.createObjectStore(PSTORE,{keyPath:"id"});};
-  r.onsuccess=()=>{const db=r.result;db.onversionchange=()=>{db.close();_dbP=null;};res(db);};
+  r.onsuccess=()=>{const db=r.result;db.onversionchange=()=>{db.close();_dbP=null;};db.onclose=()=>{_dbP=null;};res(db);};
   r.onerror=()=>{_dbP=null;rej(r.error);};
   r.onblocked=()=>alert("FensterCheck ist noch in einem anderen Tab/Fenster geöffnet. Bitte dort schließen und hier neu laden.");});return _dbP;}
-function idb(store,mode,fn){return openDB().then(db=>new Promise((res,rej)=>{const t=db.transaction(store,mode);const rq=fn(t.objectStore(store));let out;if(rq)rq.onsuccess=()=>{out=rq.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error("Speichern abgebrochen (Speicher voll?)"));}));}
+// Nur eine Instanz (Tab, installierte App) darf schreiben: jede hält das ganze Projekt im Speicher und schreibt es bei jeder Änderung komplett –
+// eine zweite, ältere Instanz würde die Arbeit der ersten überschreiben. Web Locks; ohne Unterstützung (alte Browser) bleibt es ohne Schutz.
+// steal = Schreibrecht übernehmen; die bisherige Instanz erfährt es über onWeg und schreibt danach nicht mehr (_nurLesen). Liefert true, wenn diese Instanz schreiben darf.
+let _nurLesen=false;
+function instanzSperre(steal,onWeg){return new Promise(res=>{const L=typeof navigator!=="undefined"&&navigator.locks;if(!L||!L.request){res(true);return;}let hat=false;
+  Promise.resolve().then(()=>L.request("fenstercheck_schreiben",steal?{steal:true}:{ifAvailable:true},l=>{if(!l){res(false);return;}hat=true;res(true);return new Promise(()=>{});}))
+    .catch(()=>{if(hat){if(onWeg)onWeg();}else res(true);});});}   // Fehler vor dem Erhalt (Locks gesperrt): wie ohne Unterstützung
+function idb(store,mode,fn,_re){if(_nurLesen&&mode==="readwrite")return Promise.reject(new Error("in einem anderen Fenster übernommen – hier wird nichts mehr gespeichert"));
+  return openDB().then(db=>{let t;try{t=db.transaction(store,mode);}catch(e){_dbP=null;if(_re)throw e;return idb(store,mode,fn,true);}   // Verbindung vom Browser getrennt (z.B. lange im Hintergrund): einmal neu öffnen
+    return new Promise((res,rej)=>{const rq=fn(t.objectStore(store));let out;if(rq)rq.onsuccess=()=>{out=rq.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error("Speichern abgebrochen (Speicher voll?)"));});});}
 const dbAll=()=>idb(STORE,"readonly",s=>s.getAll());
 const dbPut=d=>idb(STORE,"readwrite",s=>s.put(d));
 const dbDel=k=>idb(STORE,"readwrite",s=>s.delete(k));
@@ -622,12 +643,13 @@ function nextFenNr(r,prefix,pad){let mx=0,w=pad||0;((r&&r.fenster)||[]).forEach(
 function floorCode(g){g=String(g||"");if(g==="EG")return "00";if(g==="DG")return "DG";let m=g.match(/^OG(\d+)$/);if(m)return String(+m[1]).padStart(2,"0");m=g.match(/^UG(\d+)$/);return m?"U"+(+m[1]):g;}
 function suggestRaumNr(p,geschoss){const pre="R"+floorCode(geschoss)+".";let mx=0;((p&&p.rooms)||[]).forEach(r=>{const s=String(r.raumnummer||""),rest=s.slice(pre.length);if(s.startsWith(pre)&&/^\d+$/.test(rest))mx=Math.max(mx,+rest);});return pre+String(mx+1).padStart(2,"0");}
 const fenNrKey=nr=>String(nr||"").trim().toLowerCase();
-// Fensternummern gelten projektweit – außer dieselbe Nummer steht in mehreren Räumen (Nummerierung je Raum, z.B. F1 in jedem Raum)
-function fenNrScope(p){const seen={};for(const r of (p&&p.rooms)||[])for(const f of r.fenster||[]){if(f.isVg)continue;const k=fenNrKey(f.nr);if(!k)continue;if(seen[k]&&seen[k]!==r.id)return "raum";seen[k]=r.id;}return "projekt";}
-function fenNrDup(p,nr,fId,rId){const k=fenNrKey(nr),sc=fenNrScope(p),out=[];if(!k)return out;for(const r of (p&&p.rooms)||[]){if(sc==="raum"&&r.id!==rId)continue;for(const f of r.fenster||[])if(f.id!==fId&&!f.isVg&&fenNrKey(f.nr)===k)out.push({r,f});}return out;}
+// Fensternummern gelten projektweit – außer dieselbe Nummer steht in mehreren Räumen (Nummerierung je Raum, z.B. F1 in jedem Raum).
+// ohneId: das geprüfte Fenster zählt dabei nicht mit – sonst machte gerade seine doppelte Nummer die Prüfung stumm
+function fenNrScope(p,ohneId){const seen={};for(const r of (p&&p.rooms)||[])for(const f of r.fenster||[]){if(f.isVg||(ohneId&&f.id===ohneId))continue;const k=fenNrKey(f.nr);if(!k)continue;if(seen[k]&&seen[k]!==r.id)return "raum";seen[k]=r.id;}return "projekt";}
+function fenNrDup(p,nr,fId,rId){const k=fenNrKey(nr),sc=fenNrScope(p,fId),out=[];if(!k)return out;for(const r of (p&&p.rooms)||[]){if(sc==="raum"&&r.id!==rId)continue;for(const f of r.fenster||[])if(f.id!==fId&&!f.isVg&&fenNrKey(f.nr)===k)out.push({r,f});}return out;}
 // Vorschlag für ein neues Fenster im Raum rId: Schema → Raum-Nr. + "-" + nächste Nr.; sonst nach refNr (bzw. letztem Fenster) die nächste freie Nummer
 function suggestFenNr(p,rId,refNr){const r=((p&&p.rooms)||[]).find(x=>x.id===rId);
-  if(p&&p.nrSchema==="raum"&&r){const base=(r.raumnummer||r.raumId||"F")+"-";let mx=0;(r.fenster||[]).forEach(f=>{const s=String(f.nr||""),rest=s.slice(base.length);if(s.startsWith(base)&&/^\d+$/.test(rest))mx=Math.max(mx,+rest);});return base+(mx+1);}
+  if(p&&p.nrSchema==="raum"&&r){const base=(r.raumnummer||r.raumId||"F")+"-";let mx=0;(r.fenster||[]).forEach(f=>{const s=String(f.nr||""),rest=s.slice(base.length);if(s.startsWith(base)&&/^\d+$/.test(rest))mx=Math.max(mx,+rest);});let z=mx+1,gz=0;while(fenNrDup(p,base+z,null,rId).length&&gz++<500)z++;return base+z;}
   const fl=(r&&r.fenster||[]).filter(f=>!f.isVg),ref=refNr||(fl.length?fl[fl.length-1].nr:"");let nr=ref?incNr(ref):nextFenNr(r,"F",0),g=0;
   while(fenNrDup(p,nr,null,rId).length&&g++<500)nr=incNr(nr);return nr;}
 // Namen für n Kopien: Nummer am Ende → nächste freie (FE09-E.01 → FE09-E.02), sonst «Name (2)»
@@ -700,6 +722,7 @@ async function readZip(file){const tl=Math.min(file.size,65557);const tail=new D
 // – Messwerte ohne id erhalten eine (Messfotos verweisen per msId darauf)
 const GEO_ARTEN=["Dreh","Kipp","Dreh-Kipp","Fest","Schiebe","Klapp"];
 function migrateProj(p){if(!p||!Array.isArray(p.rooms))return false;let ch=false,geoNeu=false;
+  p.rooms.forEach(r=>{if(!r)return;if(!Array.isArray(r.fenster)){r.fenster=[];ch=true;}r.fenster.forEach(f=>{if(f&&!Array.isArray(f.verglasungen)){f.verglasungen=[];ch=true;}});});   // von Hand/Skript erzeugte Dateien: fehlende Listen ergänzen
   const note=(f,txt)=>{const n=f.notizen||"";if(n.includes(txt))return;f.notizen=n?n+"\n"+txt:txt;ch=true;};
   p.rooms.forEach(r=>(r.fenster||[]).forEach(f=>{
     if(f.data&&"fensterTyp" in f.data){const alt=f.data.fensterTyp;
@@ -720,11 +743,12 @@ async function readProjectFile(file){const head=await file.slice(0,2).text();let
   if(head==="PK"){files=await readZip(file);const jf=[...files.keys()].find(k=>/\.json$/i.test(k));if(!jf)throw new Error("ZIP enthält keine Projektdaten");d=JSON.parse(await files.get(jf).text());}
   else d=JSON.parse(await file.text());
   if(!d||!d.id||!Array.isArray(d.rooms))throw new Error("keine FensterCheck-Projektdatei");
-  for(const o of photoLists(d)){const out=[];for(const ph of o.photos){try{if(ph.orig){const b=ph.file&&files&&files.get(ph.file);out.push(b?await storeImportedOrig(ph,b):massOhneBild(ph));}else if(ph.data)out.push(await storeExistingPhoto(ph,ph.data));else if(ph.file&&files&&files.get(ph.file))out.push(await storeExistingPhoto(ph,files.get(ph.file)));}catch(e){if(ph.orig)out.push(massOhneBild(ph));}}o.photos=out;}
+  let fehlt=0;   // Bilder, die in der ZIP stehen sollten, aber fehlen oder sich nicht speichern liessen (Speicher voll)
+  for(const o of photoLists(d)){const out=[];for(const ph of o.photos){if(!ph)continue;try{if(ph.orig){const b=ph.file&&files&&files.get(ph.file);if(!b&&files)fehlt++;out.push(b?await storeImportedOrig(ph,b):massOhneBild(ph));}else if(ph.data)out.push(await storeExistingPhoto(ph,ph.data));else if(ph.file&&files){if(files.get(ph.file))out.push(await storeExistingPhoto(ph,files.get(ph.file)));else fehlt++;}}catch(e){fehlt++;if(ph.orig)out.push(massOhneBild(ph));}}o.photos=out;}
   // Unterlagen: Bild aus der ZIP mit neuer ID speichern; ohne Bild (JSON) bleibt der Eintrag als «Bild fehlt»
   for(const doc of (d.docs||[])){let m=null;try{if(doc.file&&files&&files.get(doc.file))m=await storeExistingPhoto({},files.get(doc.file));}catch(e){}
-    if(m){doc.photoId=m.id;doc.w=m.w;doc.h=m.h;doc.kb=m.kb;}else doc.photoId="";delete doc.file;}
-  migrateProj(d);delete d._format;return d;}
+    if(m){doc.photoId=m.id;doc.w=m.w;doc.h=m.h;doc.kb=m.kb;}else{doc.photoId="";if(doc.file&&files)fehlt++;}delete doc.file;}
+  migrateProj(d);delete d._format;Object.defineProperty(d,"importFehlt",{value:fehlt,enumerable:false});return d;}   // nicht aufzählbar: wird nicht mitgespeichert
 function download(blob,name){const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);}
 
 // Messungen je Verglasung: mehrere Werte je Messart. Alte Einträge ohne "typ" sind Gasfüllgrad.
@@ -786,7 +810,8 @@ function exportFieldSet(p){const s=new Set(p.activeFields||[]);const has=x=>x&&(
     (f.verglasungen||[]).forEach(v=>Object.entries(v.data||{}).forEach(([k,x])=>{if(has(x)&&FIELDS[k])s.add(k);}));}));
   return s;}
 const skipText=v=>MS_KEYS.filter(t=>msSkipOf(v,t)).map(t=>`${MS_TYPES[t].label}: ${msSkipOf(v,t).grund}`).join("; ");
-function parseCSV(text){const ls=text.trim().split(/\r?\n/);if(ls.length<2)return[];const h=ls[0].split(/[;,\t]/).map(x=>x.trim().toLowerCase());return ls.slice(1).map(l=>{const v=l.split(/[;,\t]/).map(x=>x.trim());const o={};h.forEach((x,i)=>{o[x]=v[i]||"";});return o;}).filter(r=>Object.values(r).some(v=>v));}
+function parseCSV(text){const ls=text.trim().split(/\r?\n/);if(ls.length<2)return[];const tz=[";","\t",","].find(c=>ls[0].includes(c))||";",zl=x=>x.trim().replace(/^"(.*)"$/,"$1").trim();   // ein Trennzeichen je Datei (aus der Kopfzeile)
+  const h=ls[0].split(tz).map(x=>zl(x).toLowerCase());return ls.slice(1).map(l=>{const v=l.split(tz).map(zl);const o={};h.forEach((x,i)=>{o[x]=v[i]||"";});return o;}).filter(r=>Object.values(r).some(v=>v));}
 
 // Export
 function buildExport(p){
@@ -891,6 +916,46 @@ async function doZipExport(p,onStep){const ents=photoEntries(p);const fileOf={};
   const gr=zipGroesse(entries);if(gr>ZIP_MAX){const err=new Error(`Die Sicherung wäre ${(gr/1e9).toFixed(1)} GB gross, möglich sind höchstens ${(ZIP_MAX/1e9).toFixed(1)} GB. Bitte das Projekt teilen (z. B. je Gebäudeteil ein Projekt) oder nicht mehr benötigte Massfotos löschen.`);err.fuerNutzer=true;throw err;}
   download(await makeZip(entries,onStep),expName(p,"zip"));return {n:ents.length-miss,nd,miss:miss+dents.length-nd};}
 
+// ── Cloud-Abgleich (Vorbereitung, Stufe 0; Konzept: KONZEPT_Cloud.md im Projektordner) ──
+// Ohne Oberfläche und ohne Anbieter: die App ruft nichts davon auf, es findet keine Übertragung statt.
+// Abgeglichen werden je Projekt die Projektdatei (ändert sich laufend; als Ganzes, mit Revision) und die Bilder (unveränderlich,
+// je Bild-ID genau einmal). Die Revision vergibt der Server (beliebige Zeichenkette, z.B. ETag) – Geräteuhren spielen keine Rolle.
+// Speicher-Adapter = sechs asynchrone Funktionen, gleich für jeden Anbieter:
+//   liste() → [{id,rev,name,geaendert}] · projektLesen(id) → {rev,daten} · projektSchreiben(id,daten,rev) → {rev}
+//   (rev = erwartete Revision, null = neu; liegt auf dem Server ein anderer Stand: Fehler mit .konflikt=true, nichts überschreiben)
+//   bildListe(id) → [name] · bildLesen(id,name) → Blob · bildSchreiben(id,name,blob)
+// Abgleichstand je Projekt auf dem Gerät: {rev,zeit} = Server-Revision und lokales p.geaendert beim letzten Abgleich
+const SYNC_KEY="fc_sync_v1";
+function syncStaende(){try{const o=JSON.parse(localStorage.getItem(SYNC_KEY)||"{}");return o&&typeof o==="object"&&!Array.isArray(o)?o:{};}catch(e){return {};}}
+function syncStand(id){return syncStaende()[id]||null;}
+function syncMerk(id,st){const o=syncStaende();if(st)o[id]={rev:st.rev,zeit:st.zeit};else delete o[id];try{localStorage.setItem(SYNC_KEY,JSON.stringify(o));}catch(e){}}
+// Was ist zu tun? lokal = Projekt oder null, fern = Eintrag aus liste() oder null, stand = Abgleichstand oder null.
+// "nichts" | "hoch" | "runter" | "neuFern" (nur auf dem Server: zum Laden anbieten); mit Rückfrage: "konflikt" (beide Seiten geändert bzw.
+// gleiche ID ohne gemeinsamen Stand) | "lokalWeg" (lokal gelöscht, Server hat es noch) | "fernWeg" (auf dem Server gelöscht)
+function syncEntscheid(lokal,fern,stand){if(!lokal&&!fern)return "nichts";if(!lokal)return stand?"lokalWeg":"neuFern";if(!fern)return stand?"fernWeg":"hoch";
+  if(!stand)return "konflikt";const lg=lokal.geaendert!==stand.zeit,fg=fern.rev!==stand.rev;return lg&&fg?"konflikt":lg?"hoch":fg?"runter":"nichts";}
+// Bildinventar eines Projekts [{id,name,orig}]: Fotos und Unterlagen «<ID>.jpg», Massfoto-Originale zusätzlich «<ID>.orig.jpg|png».
+// Fotos ohne Bild im Store (ohneBild, alte DataURL) fehlen.
+function syncBilder(p){const out=[],seen=new Set();if(!p)return out;const add=(id,name,orig)=>{if(!id||seen.has(name))return;seen.add(name);out.push({id,name,orig});};
+  photoLists(p).forEach(o=>o.photos.forEach(ph=>{if(!ph||!ph.id||ph.data||ph.ohneBild)return;add(ph.id,ph.id+".jpg",false);if(ph.orig)add(ph.id,ph.id+".orig."+origExt(ph),true);}));
+  (p.docs||[]).forEach(d=>{if(d&&d.photoId)add(d.photoId,d.photoId+".jpg",false);});return out;}
+// Hochladen: erst die fehlenden Bilder, zuletzt die Projektdatei mit der erwarteten Revision – der Server-Stand verweist nie auf Bilder,
+// die noch unterwegs sind; nach einem Abbruch macht der nächste Versuch bei den fehlenden Bildern weiter.
+// io.bild(b) → Blob|null (lokal fehlendes Bild wird gezählt, nicht übertragen), io.schritt(n) optional.
+// Rückgabe = neuer Abgleichstand {rev,zeit} + Zähler; der Aufrufer speichert ihn mit syncMerk. Wird währenddessen weitergearbeitet,
+// weicht p.geaendert danach von zeit ab → der nächste Lauf lädt erneut hoch.
+async function syncHoch(ad,p,stand,io){const da=new Set(await ad.bildListe(p.id));let bilder=0,fehlt=0;
+  for(const b of syncBilder(p)){if(da.has(b.name))continue;const bl=await io.bild(b);if(!bl){fehlt++;continue;}await ad.bildSchreiben(p.id,b.name,bl);bilder++;if(io.schritt)io.schritt(bilder);}
+  const r=await ad.projektSchreiben(p.id,p,stand?stand.rev:null);return {rev:r.rev,zeit:p.geaendert,bilder,fehlt};}
+// Herunterladen: Projektdatei lesen, fehlende Bilder unter derselben ID holen, dann erst das Projekt speichern.
+// io.hat(id) → Bild lokal vorhanden?, io.bildSpeichern(id,{blob,oblob}) (Vorschau erzeugt der Aufrufer),
+// io.projekt(daten) speichert, ohne geaendert zu verändern (also nicht über save()), io.schritt(n) optional.
+async function syncRunter(ad,id,io){const {rev,daten}=await ad.projektLesen(id);const je=new Map();
+  syncBilder(daten).forEach(b=>{if(!je.has(b.id))je.set(b.id,{});je.get(b.id)[b.orig?"orig":"bild"]=b.name;});const da=new Set(await ad.bildListe(id));let bilder=0,fehlt=0;
+  for(const [bid,n] of je){if(await io.hat(bid))continue;if(!n.bild||!da.has(n.bild)){fehlt++;continue;}
+    const blob=await ad.bildLesen(id,n.bild),oblob=n.orig&&da.has(n.orig)?await ad.bildLesen(id,n.orig):null;await io.bildSpeichern(bid,{blob,oblob});bilder++;if(io.schritt)io.schritt(bilder);}
+  await io.projekt(daten);return {rev,zeit:daten.geaendert,bilder,fehlt};}
+
 // Theme
 const C={bg:"#0b0f14",sf:"#141b24",sf2:"#1c2636",bd:"#2a3648",ac:"#4da3ff",acBg:"rgba(77,163,255,0.12)",
   ok:"#34d399",okBg:"rgba(52,211,153,0.12)",warn:"#fbbf24",warnBg:"rgba(251,191,36,0.12)",
@@ -938,15 +1003,18 @@ const $={
 // Entprelltes Text-/Zahlenfeld: schreibt erst nach Tipppause (bzw. bei Blur/Unmount)
 // in den Projekt-State – sonst löst jeder Tastendruck Klon+IndexedDB-Write aus.
 function DInp({value,onCommit,style,type,step,placeholder,multiline,rows}){
-  const[loc,setLoc]=useState(value||"");
+  const[loc,setLoc]=useState(value||"");const[bl,setBl]=useState(0);
   const t=useRef(null),lv=useRef(value||""),locR=useRef(loc),cbR=useRef(onCommit);
   locR.current=loc;cbR.current=onCommit;
-  useEffect(()=>{if((value||"")!==lv.current){if(t.current){clearTimeout(t.current);t.current=null;}setLoc(value||"");lv.current=value||"";}},[value]);
+  // Wert von aussen geändert → anzeigen. Hat der Abnehmer die Eingabe nur am Rand gekürzt (Fensternummer), bleibt sie stehen – sonst verschwände beim Tippen das Leerzeichen
+  useEffect(()=>{const v=value||"";if(v===lv.current||(v===lv.current.trim()&&locR.current===lv.current))return;if(t.current){clearTimeout(t.current);t.current=null;}setLoc(v);lv.current=v;},[value]);
+  // Nach dem Verlassen zeigt das Feld, was gespeichert ist (gekürzt bzw. bei abgelehnter Eingabe wieder der alte Wert)
+  useEffect(()=>{if(!bl)return;const v=value||"";if(v!==locR.current){setLoc(v);lv.current=v;}},[bl]);const blur=()=>{fire(loc);setBl(x=>x+1);};
   const fire=val=>{if(t.current){clearTimeout(t.current);t.current=null;}if(val!==lv.current){lv.current=val;cbR.current(val);}};
   const change=val=>{setLoc(val);if(t.current)clearTimeout(t.current);t.current=setTimeout(()=>fire(val),600);};
   useEffect(()=>()=>{if(t.current){clearTimeout(t.current);if(locR.current!==lv.current){lv.current=locR.current;cbR.current(locR.current);}}},[]);
-  if(multiline)return <textarea style={{...style,resize:"vertical",lineHeight:1.4,fontFamily:"inherit",height:"auto"}} rows={rows||2} value={loc} onChange={e=>change(e.target.value)} onBlur={()=>fire(loc)} placeholder={placeholder}/>;
-  return <input style={style} type={type||"text"} step={step} value={loc} onChange={e=>change(e.target.value)} onBlur={()=>fire(loc)} placeholder={placeholder}/>;
+  if(multiline)return <textarea style={{...style,resize:"vertical",lineHeight:1.4,fontFamily:"inherit",height:"auto"}} rows={rows||2} value={loc} onChange={e=>change(e.target.value)} onBlur={blur} placeholder={placeholder}/>;
+  return <input style={style} type={type||"text"} step={step} value={loc} onChange={e=>change(e.target.value)} onBlur={blur} placeholder={placeholder}/>;
 }
 function SrcPick({value:v,onChange:ch}){const cs={M:C.sM,H:C.sH,P:C.sP};return <div style={{display:"flex",gap:3}}>{DSRC.map(s=><div key={s} style={$.srcB(v===s,cs[s])} onClick={()=>ch(v===s?"":s)}>{s}</div>)}</div>;}
 function FldInp({k,def:d,value:v,source:s,onVal,onSrc,defaultVal,showSrc}){
@@ -998,7 +1066,7 @@ function PhotoViewer({photos,start,title,onClose,onDel}){
       {onDel&&<button style={vb} onClick={()=>{if(confirm("Foto löschen?"))onDel(ph.id);}}>🗑</button>}
       <button style={vb} onClick={onClose}>✕</button>
     </div>
-    <div ref={box} onTouchStart={e=>{if(!zoom)tx.current=e.touches[0].clientX;}} onTouchEnd={e=>{if(zoom||tx.current==null)return;const dx=e.changedTouches[0].clientX-tx.current;tx.current=null;if(Math.abs(dx)>50)go(dx<0?1:-1);}}
+    <div ref={box} onTouchStart={e=>{if(!zoom)tx.current=e.touches.length===1?e.touches[0].clientX:null;}} onTouchEnd={e=>{if(zoom||tx.current==null||e.touches.length)return;const dx=e.changedTouches[0].clientX-tx.current;tx.current=null;if(Math.abs(dx)>50)go(dx<0?1:-1);}}
       style={{flex:1,minHeight:0,overflow:zoom?"auto":"hidden",display:zoom?"block":"flex",alignItems:"center",justifyContent:"center",position:"relative"}}>
       {url?<img src={url} alt="" onClick={tap} style={zoom?{display:"block",width:ph.w||"auto",maxWidth:"none",cursor:"zoom-out"}:{maxWidth:"100%",maxHeight:"100%",objectFit:"contain",cursor:"zoom-in"}}/>:<div style={{opacity:0.6}}>{miss?"Original fehlt":"Lädt…"}</div>}
       {!zoom&&n>1&&<button style={{...vb,position:"absolute",left:8,top:"50%",transform:"translateY(-50%)",fontSize:22,padding:"10px 14px"}} onClick={()=>go(-1)}>‹</button>}
@@ -1016,17 +1084,17 @@ function PhotoBtn({onAdd,gallery,small,store}){const camRef=useRef(),galRef=useR
   const bs={...$.btn,...$.bO,...$.bS,padding:small?"4px 8px":"5px 10px"};
   return <span style={{display:"inline-flex",gap:5,alignItems:"center"}}>{busy>0&&<span style={{fontSize:11,color:C.warn}}>⏳{busy}</span>}<button style={bs} title="Kamera" onClick={()=>camRef.current?.click()}>📷</button>{gallery&&<button style={bs} title="Galerie" onClick={()=>galRef.current?.click()}>🖼️</button>}<input ref={camRef} type="file" accept="image/*" capture="environment" style={{display:"none"}} onChange={h}/>{gallery&&<input ref={galRef} type="file" accept="image/*" multiple style={{display:"none"}} onChange={h}/>}</span>;}
 // Kleine Vorschau-Reihe (z.B. Messfotos unter einem Messwert): Tippen öffnet den Betrachter, Löschen dort über 🗑
-function ThumbRow({photos:ps,title,onDel,size}){const[vi,setVi]=useState(null);if(!ps.length)return null;const sz=size||44;
+function ThumbRow({photos:ps,title,onDel,size}){const[vi,setVi]=useState(null);useEffect(()=>{if(!ps.length)setVi(null);},[ps.length]);if(!ps.length)return null;const sz=size||44;
   return <div style={{display:"flex",gap:4,flexWrap:"wrap",marginTop:4}}>{ps.map((p,i)=><div key={p.id} style={{width:sz,height:sz}}><Thumb ph={p} onClick={()=>setVi(i)}/></div>)}
     {vi!=null&&<PhotoViewer photos={ps} start={vi} title={title} onClose={()=>setVi(null)} onDel={onDel}/>}</div>;}
-function Photos({photos:ps,onAdd,onDel,label:l,noAdd}){const[vi,setVi]=useState(null);
+function Photos({photos:ps,onAdd,onDel,label:l,noAdd}){const[vi,setVi]=useState(null);useEffect(()=>{if(!ps.length)setVi(null);},[ps.length]);
   return <div><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:4}}><span style={$.lbl}>{l||"Fotos"} ({ps.length})</span>{!noAdd&&<PhotoBtn onAdd={onAdd} gallery/>}</div>
     {ps.length>0&&<div style={$.phG}>{ps.map((p,i)=><div key={p.id} style={{position:"relative"}}><Thumb ph={p} onClick={()=>setVi(i)}/><div onClick={()=>{if(confirm("Foto löschen?"))onDel(p.id);}} style={{position:"absolute",top:2,right:2,width:20,height:20,borderRadius:10,background:C.err,color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,cursor:"pointer"}}>×</div></div>)}</div>}
     {vi!=null&&ps.length>0&&<PhotoViewer photos={ps} start={vi} title={l||"Fotos"} onClose={()=>setVi(null)} onDel={onDel}/>}
   </div>;
 }
 // Massfotos am Fenster: Original bleibt unverändert im Store; je Foto Aufnahmedaten und Hinweise. Neue nur mit Schalter (kannNeu).
-function MassFotos({photos:ps,onAdd,onDel,kannNeu}){const[vi,setVi]=useState(null);
+function MassFotos({photos:ps,onAdd,onDel,kannNeu}){const[vi,setVi]=useState(null);useEffect(()=>{if(!ps.length)setVi(null);},[ps.length]);
   return <div><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:4}}><span style={$.lbl}>📐 Massfotos ({ps.length})</span>{kannNeu&&<PhotoBtn onAdd={onAdd} gallery store={storeOrigPhoto}/>}</div>
     {ps.map((p,i)=><div key={p.id} style={{display:"flex",gap:8,alignItems:"flex-start",marginTop:6}}><div style={{width:56,flexShrink:0}}><Thumb ph={p} onClick={()=>setVi(i)}/></div>
       <div style={{flex:1,minWidth:0,fontSize:11,lineHeight:1.4,color:C.tx2}}>{massInfo(p)||"Keine Angaben"}{massHinweise(p).map((h,j)=><div key={j} style={{color:C.warn}}>⚠ {h}</div>)}</div>
@@ -1064,7 +1132,7 @@ function DocImport({file,herkunft,tl,onSave,onClose}){
   const isPdf=/\.pdf$/i.test(file.name||"")||file.type==="application/pdf";
   const g0=useRef(docGuess(file.name||""));
   const[st,setSt]=useState("laden");const[err,setErr]=useState("");const[busy,setBusy]=useState("");
-  const src=useRef(null),pdf=useRef(null),task=useRef(null),box=useRef(null),drag=useRef(null);
+  const src=useRef(null),pdf=useRef(null),task=useRef(null),box=useRef(null),drag=useRef(null),lebt=useRef(true);
   const endPdf=()=>{try{if(task.current)task.current.destroy();}catch(_){}task.current=null;pdf.current=null;};   // pdf.js 6: Aufräumen über den Lade-Auftrag
   const[nPages,setNPages]=useState(0);const[page,setPage]=useState(1);const[thumbs,setThumbs]=useState({});
   const[rot,setRot]=useState(0);const[prev,setPrev]=useState(null);const[crop,setCrop]=useState(null);const[saved,setSaved]=useState([]);
@@ -1072,7 +1140,7 @@ function DocImport({file,herkunft,tl,onSave,onClose}){
   const fail=(m,e)=>{console.error(e);setErr(m);setBusy("");};
   // Vorschau der aktuellen Quelle (gedreht) rendern
   const preview=async(r)=>{setBusy("Vorschau wird gerechnet…");try{const cv=await renderDocCanvas(src.current,r,null,DOC_PREV);
-      const b=await toJpeg(cv,0.8);setPrev({url:URL.createObjectURL(b),w:cv.width,h:cv.height});setCrop(null);setSt("zuschnitt");setBusy("");}
+      const b=await toJpeg(cv,0.8);if(!lebt.current)return;setPrev({url:URL.createObjectURL(b),w:cv.width,h:cv.height});setCrop(null);setSt("zuschnitt");setBusy("");}
     catch(e){fail("Vorschau fehlgeschlagen: "+(e&&e.message||e),e);}};
   const openPage=async n=>{setBusy(`Seite ${n} wird geladen…`);try{src.current={page:await pdf.current.getPage(n)};setPage(n);setRot(0);
       if(nPages>1)setMeta(m=>({...m,name:g0.current.name+" – S. "+n}));await preview(0);}catch(e){fail("Seite konnte nicht geladen werden",e);}};
@@ -1085,7 +1153,7 @@ function DocImport({file,herkunft,tl,onSave,onClose}){
         else{setSt("seiten");setBusy("");for(let i=1;i<=Math.min(d.numPages,60)&&alive;i++){try{const cv=await renderDocCanvas({page:await d.getPage(i)},0,null,180);const u=cv.toDataURL("image/jpeg",0.7);if(alive)setThumbs(t=>({...t,[i]:u}));}catch(e){}}}}
       else{setBusy("Bild wird geladen…");src.current={img:await loadImg(file)};if(alive)await preview(0);}
     }catch(e){fail("Datei konnte nicht gelesen werden: "+(e&&e.message||e),e);}})();
-    return()=>{alive=false;endPdf();};},[]);
+    return()=>{alive=false;lebt.current=false;endPdf();};},[]);
   useEffect(()=>()=>{if(prev)URL.revokeObjectURL(prev.url);},[prev]);
   // Zuschnitt: Rechteck aufziehen (Maus/Finger), Koordinaten normiert auf die Vorschau
   const pt=e=>{const r=box.current.getBoundingClientRect();return [Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))];};
@@ -1093,7 +1161,7 @@ function DocImport({file,herkunft,tl,onSave,onClose}){
   const move=e=>{if(!drag.current)return;const[a,b]=drag.current,[x,y]=pt(e);setCrop([Math.min(a,x),Math.min(b,y),Math.abs(x-a),Math.abs(y-b)]);};
   const up=()=>{drag.current=null;setCrop(c=>c&&c[2]>0.02&&c[3]>0.02?c:null);};
   const save=async()=>{setBusy("Unterlage wird gerechnet (lange Kante "+DOC_MAX+" px)…");try{
-      const cv=await renderDocCanvas(src.current,rot,crop,DOC_MAX);const stored=await storeDocCanvas(cv);
+      const cv=await renderDocCanvas(src.current,rot,crop,DOC_MAX);const stored=await storeDocCanvas(cv);if(!lebt.current){phDel([stored.photoId]);return;}   // inzwischen geschlossen = verworfen
       const q={datei:file.name||"Foto"};if(isPdf)q.seite=page;if(crop)q.crop=crop.map(v=>Math.round(v*10000)/10000);if(rot)q.dreh=rot;
       const doc={id:uid(),name:(meta.name||"").trim(),art:meta.art,herkunft:meta.herkunft,trakt:(meta.trakt||"").trim(),geschoss:meta.art==="ansicht"?"":meta.geschoss||"",fassade:meta.art==="ansicht"?meta.fassade||"":"",...stored,erstellt:new Date().toISOString(),quelle:q};
       onSave(doc);setBusy("");if(isPdf&&nPages>1){setSaved(s=>[...s,page]);setSt("seiten");}else onClose();}
@@ -1159,7 +1227,11 @@ function PlanView({doc,markers,mode,onTapMarker,onTapEmpty,onRect,focus}){
       else{const d=Math.hypot(cx-(t.x+m.x*W*t.s),cy-(t.y+m.y*H*t.s));if(d<24&&d<bd){bd=d;best=m;}}});return best;};
   const down=e=>{if(!tf.current)return;try{wrap.current.setPointerCapture(e.pointerId);}catch(_){}const[cx,cy]=local(e);ptrs.current.set(e.pointerId,{x:cx,y:cy});
     if(ptrs.current.size===1)gest.current={type:mode==="rechteck"?"rect":"pan",sx:cx,sy:cy,t0:Date.now(),moved:false,tx:tf.current.x,ty:tf.current.y,p0:toPlan(cx,cy)};
-    else if(ptrs.current.size===2){const[a,b]=[...ptrs.current.values()];gest.current={type:"pinch",d0:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),m0:[(a.x+b.x)/2,(a.y+b.y)/2],t0:{...tf.current}};setDraft(null);}};
+    else{pinch0();setDraft(null);}};
+  const pinch0=()=>{const[a,b]=[...ptrs.current.values()];gest.current={type:"pinch",d0:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),m0:[(a.x+b.x)/2,(a.y+b.y)/2],t0:{...tf.current}};};
+  // Nach dem Abheben/Abbruch eines Fingers: mit den übrigen weiter zoomen bzw. schieben (kein Tipp mehr)
+  const rest=()=>{const z=ptrs.current.size;if(z>=2)pinch0();else if(z===1){const[c]=[...ptrs.current.values()];gest.current={type:"pan",sx:c.x,sy:c.y,t0:0,moved:true,tx:tf.current.x,ty:tf.current.y};}else gest.current=null;};
+  const cancel=e=>{if(!ptrs.current.delete(e.pointerId))return;setDraft(null);rest();};
   const move=e=>{if(!ptrs.current.has(e.pointerId))return;const[cx,cy]=local(e);ptrs.current.set(e.pointerId,{x:cx,y:cy});const g=gest.current;if(!g)return;
     if(g.type==="pinch"){if(ptrs.current.size<2)return;const[a,b]=[...ptrs.current.values()];const t=g.t0,s=clampS(t.s*Math.hypot(a.x-b.x,a.y-b.y)/g.d0),r=s/t.s,m=[(a.x+b.x)/2,(a.y+b.y)/2];
       tf.current={s,x:m[0]-(g.m0[0]-t.x)*r,y:m[1]-(g.m0[1]-t.y)*r};redraw();return;}
@@ -1167,7 +1239,7 @@ function PlanView({doc,markers,mode,onTapMarker,onTapEmpty,onRect,focus}){
     if(g.type==="pan"){tf.current={...tf.current,x:g.tx+cx-g.sx,y:g.ty+cy-g.sy};redraw();}
     else{const[px,py]=toPlan(cx,cy),[qx,qy]=g.p0;setDraft([Math.min(px,qx),Math.min(py,qy),Math.abs(px-qx),Math.abs(py-qy)]);}};
   const up=e=>{const had=ptrs.current.delete(e.pointerId);const g=gest.current;if(!had||!g)return;
-    if(g.type==="pinch"){if(ptrs.current.size===1){const[c]=[...ptrs.current.values()];gest.current={type:"pan",sx:c.x,sy:c.y,t0:0,moved:true,tx:tf.current.x,ty:tf.current.y};}else if(!ptrs.current.size)gest.current=null;return;}
+    if(g.type==="pinch"){rest();return;}
     gest.current=null;const[cx,cy]=local(e);
     if(g.type==="rect"&&g.moved){setDraft(null);const[px,py]=toPlan(cx,cy),[qx,qy]=g.p0;const cl=v=>Math.min(1,Math.max(0,v));const x0=cl(Math.min(px,qx)),y0=cl(Math.min(py,qy)),x1=cl(Math.max(px,qx)),y1=cl(Math.max(py,qy));
       if(x1-x0>0.003&&y1-y0>0.003&&onRect)onRect({x:x0,y:y0,w:x1-x0,h:y1-y0});return;}
@@ -1179,7 +1251,7 @@ function PlanView({doc,markers,mode,onTapMarker,onTapEmpty,onRect,focus}){
   const zb={width:38,height:38,borderRadius:8,border:`1px solid ${C.bd}`,background:"rgba(20,27,36,0.85)",color:"#fff",fontSize:18,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"};
   const cz=d=>{const el=wrap.current;if(el)zoomAt(el.clientWidth/2,el.clientHeight/2,d);};
   return <div ref={wrap} style={{position:"relative",overflow:"hidden",width:"100%",height:"100%",touchAction:"none",background:"#f4f4f4",userSelect:"none",cursor:mode==="nav"?"grab":"crosshair"}}
-    onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+    onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
     <div style={{position:"absolute",left:0,top:0,width:W,height:H,transform:`translate(${t.x}px,${t.y}px) scale(${t.s})`,transformOrigin:"0 0",willChange:"transform"}}>
       {url?<img src={url} alt="" draggable={false} style={{width:W,height:H,display:"block",pointerEvents:"none",background:"#fff"}}/>
         :<div style={{width:W,height:H,background:"#fff",display:"flex",alignItems:"center",justifyContent:"center",color:"#999",fontSize:Math.max(24,W/40)}}>{miss?"Bild fehlt (Unterlage ohne Bild importiert)":"Lädt…"}</div>}
@@ -1310,8 +1382,8 @@ function GeoEditor({geo,onChange,verglasungen,onJump,onSync,onClear,getVorbilder
     </div>}
     {showTpl&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(76px,1fr))",gap:6,marginBottom:8}}>{GEO_TEMPLATES.map(t=><div key={t.id} onClick={()=>applyTpl(t.make())} style={{border:`1px solid ${C.bd}`,borderRadius:8,padding:4,cursor:"pointer",background:C.sf2,textAlign:"center"}}><GeoSvg mini geo={t.make()} aspect={t.aspect||GEO_ASPECT_DEF}/><div style={{fontSize:9,color:C.tx2,marginTop:2,lineHeight:1.2}}>{t.name}</div></div>)}</div>}
     <div style={{display:"flex",gap:6,marginBottom:6}}>
-      <button style={{...gb,...$.bO,flex:1}} onClick={()=>{const ng=geoAddBand(g,true,"Oberlicht");upd(ng,"0",{t:"add"});}}>+ Oberlicht</button>
-      <button style={{...gb,...$.bO,flex:1}} onClick={()=>{const ng=geoAddBand(g,false,"Brüstung");upd(ng,String(ng.tree.kids.length-1),{t:"add"});}}>+ Brüstung</button>
+      <button style={{...gb,...$.bO,flex:1}} onClick={()=>{const ng=geoAddBand(g,true,"Oberlicht");upd(ng,"0",{t:"add",path:"0"});}}>+ Oberlicht</button>
+      <button style={{...gb,...$.bO,flex:1}} onClick={()=>{const ng=geoAddBand(g,false,"Brüstung");{const pf=String(ng.tree.kids.length-1);upd(ng,pf,{t:"add",path:pf});}}}>+ Brüstung</button>
     </div>
     <GeoSvg geo={g} aspect={aspect} sel={cur} onSel={p=>setSel(p)} verglasungen={vgs}/>
     {node?<div style={{padding:8,background:C.sf2,borderRadius:8,margin:"6px 0"}}>
@@ -1423,7 +1495,7 @@ function App(){
   const[fenFrom,setFenFrom]=useState("room");   // Fensteransicht: «←» zum Plan ("plan") oder zum Raum ("room")
   const[msFrom,setMsFrom]=useState("");         // Messansicht aus der Fensteransicht geöffnet ("fenster") → «← Fenster»   // Raum/Messung aus dem Plan geöffnet → Rücksprung «← Plan»
   const[bootMsg,setBootMsg]=useState(""); // Fortschritt beim Start (Foto-Migration)
-  const[bootErr,setBootErr]=useState(null);
+  const[bootErr,setBootErr]=useState(null);const[saveErr,setSaveErr]=useState(null);const[fremd,setFremd]=useState("");   // saveErr: letzter Speicherfehler (bleibt bis zum nächsten Erfolg); fremd: "belegt" = andere Instanz offen, "weg" = Schreibrecht abgegeben
   const[busyMsg,setBusyMsg]=useState(""); // länger laufende Aktionen (ZIP, Import)
   const[storInfo,setStorInfo]=useState(null);
   const[fvOn,setFvOn]=useState(fvGet);   // Foto-Vermessung (Erprobung), je Gerät
@@ -1432,13 +1504,16 @@ function App(){
 
   // Start: Projekte laden, alte eingebettete Fotos in den Foto-Store verschieben, verwaiste Bilder entfernen.
   // Die Oberfläche bleibt bis dahin gesperrt, damit keine Bearbeitung mit der Migration kollidiert.
-  useEffect(()=>{(async()=>{try{
+  // Scheitert das Speichern einer Umstellung (Speicher voll), startet die App trotzdem – sonst wäre kein Export mehr möglich.
+  const laden=async()=>{try{let warn=false;const put=async p=>{try{await dbPut(p);}catch(e){console.error(e);warn=true;}};
     const d=(await dbAll())||[];const todo=d.filter(p=>legacyCount(p)>0);const total=todo.reduce((s,p)=>s+legacyCount(p),0);let done=0;
-    for(const p of todo){await migratePhotos(p,()=>{done++;setBootMsg(`Fotos werden umgestellt… ${done}/${total}`);});await dbPut(p);}
-    for(const p of d){if(migrateProj(p))await dbPut(p);} // Datenmodell nachziehen (z.B. Messwert-IDs)
-    await gcPhotos(d);setProjects(d);setLoading(false);
-  }catch(e){console.error(e);setBootErr(e&&e.message||String(e));}
-    try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}})();},[]);
+    for(const p of todo){await migratePhotos(p,()=>{done++;setBootMsg(`Fotos werden umgestellt… ${done}/${total}`);});await put(p);}
+    for(const p of d){if(migrateProj(p))await put(p);} // Datenmodell nachziehen (z.B. Messwert-IDs)
+    await gcPhotos(d);setProjects(d);setLoading(false);if(warn)setSaveErr("Umstellung beim Start nicht gespeichert (Speicher voll?)");
+  }catch(e){console.error(e);setBootErr(e&&e.message||String(e));}};
+  // Schreibrecht holen (nur eine Instanz, siehe instanzSperre), dann laden. steal = von der anderen Instanz übernehmen.
+  const start=async steal=>{const ok=await instanzSperre(steal,()=>{_nurLesen=true;setFremd("weg");});if(!ok){setFremd("belegt");return;}setFremd("");await laden();};
+  useEffect(()=>{start(false);try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}},[]);
   useEffect(()=>{if(view!=="settings"||!navigator.storage||!navigator.storage.estimate)return;
     Promise.all([navigator.storage.estimate(),navigator.storage.persisted?navigator.storage.persisted():Promise.resolve(null)]).then(([e,per])=>setStorInfo({used:e.usage||0,quota:e.quota||0,per})).catch(()=>{});},[view]);
   const flash=m=>{setToast(m);setTimeout(()=>setToast(t=>t===m?null:t),2500);};
@@ -1459,7 +1534,7 @@ function App(){
   const projRef=useRef(null);projRef.current=proj;
   const save=p=>{const np={...p,geaendert:new Date().toISOString()};projRef.current=np;setProj(np);
     setProjects(pv=>{const i=pv.findIndex(x=>x.id===np.id);if(i>=0){const n=[...pv];n[i]=np;return n;}return[...pv,np];});
-    return dbPut(np).catch(e=>{console.error(e);flash("⚠ Speichern fehlgeschlagen: "+(e&&e.message||e));});};
+    return dbPut(np).then(()=>setSaveErr(null),e=>{console.error(e);setSaveErr(String(e&&e.message||e));});};
   const gR=(p,id)=>p.rooms.find(r=>r.id===id);
   const gF=(r,id)=>r?.fenster?.find(f=>f.id===id);
   const gV=(f,id)=>f?.verglasungen?.find(v=>v.id===id);
@@ -1469,8 +1544,9 @@ function App(){
 
   const hasData=p=>{let n=0;(p?.rooms||[]).forEach(r=>(r.fenster||[]).forEach(f=>(f.verglasungen||[]).forEach(v=>{n+=(v.messungen||[]).length;})));return n>0;};
 
-  const createProj=()=>{const p=applyProfile({id:uid(),name:"",gebaeude:"",adresse:"",erstellt:new Date().toISOString(),geaendert:new Date().toISOString(),modus:"fenster",zustandModus:"Keine",activeFields:[],defaults:{},trakte:[],rooms:[],nrSchema:"raum"},"aufnahme");setProj(p);setView("setup");};
-  const delProj=async id=>{const old=projects.find(x=>x.id===id);await dbDel(id);if(old)phDel(photoIdsIn(old));setProjects(p=>p.filter(x=>x.id!==id));if(proj?.id===id){setProj(null);setView("home");}};
+  const neuSitz=()=>{setLastAuf(null);setFmR({geschoss:"EG",raumnummer:"",raumId:""});};
+  const createProj=()=>{const p=applyProfile({id:uid(),name:"",gebaeude:"",adresse:"",erstellt:new Date().toISOString(),geaendert:new Date().toISOString(),modus:"fenster",zustandModus:"Keine",activeFields:[],defaults:{},trakte:[],rooms:[],nrSchema:"raum"},"aufnahme");neuSitz();setProj(p);setView("setup");};
+  const delProj=async id=>{const old=projects.find(x=>x.id===id);try{await dbDel(id);}catch(e){console.error(e);flash("Löschen fehlgeschlagen: "+(e&&e.message||e));return;}if(old)phDel(photoIdsIn(old));setProjects(p=>p.filter(x=>x.id!==id));if(proj?.id===id){setProj(null);setView("home");}};
 
   // Gebäudeteile (Trakte): Ebene über Geschoss/Raum. Räume tragen den Namen in room.trakt, die Reihenfolge steht in p.trakte.
   // Verwaltung in der Einrichtung: wie die übrigen Einrichtungsfelder lokal, gespeichert mit "Fertig" (bzw. der nächsten Änderung)
@@ -1529,7 +1605,8 @@ function App(){
         phDel([...skipped.flatMap(r=>photoIdsIn(r)),...dropD,...dropT]);
         mut(p=>{p.rooms=[...p.rooms,...added];p.docs=[...(p.docs||[]),...addD];if(addT.length)p.typen=[...(p.typen||[]),...addT];fillD.forEach(x=>{const t=p.docs.find(y=>y.id===x.id);if(t)Object.assign(t,{photoId:x.photoId,w:x.w,h:x.h,kb:x.kb});});p.trakte=traktList(p);});
         flash(`Zusammengeführt: ${added.length} Räume neu`+(skipped.length?`, ${skipped.length} bereits vorhanden`:"")+(addD.length?`, ${addD.length} Unterlagen neu`:""));}
-      else{d.id=uid();save(d);setView("survey");flash(`Projekt «${d.name||"Import"}» importiert`);}
+      else{d.id=uid();neuSitz();save(d);setView("survey");flash(`Projekt «${d.name||"Import"}» importiert`);}
+      if(d.importFehlt)alert(`${d.importFehlt} Foto(s) bzw. Unterlagen-Bilder konnten nicht übernommen werden (in der Datei nicht enthalten oder Speicher voll). Die übrigen Daten sind importiert.`);
     }catch(e){console.error(e);flash("Import fehlgeschlagen: "+(e&&e.message||e));}setBusyMsg("");};
   const csvTrakt=r=>r.trakt||r.gebaeudeteil||r["gebäudeteil"]||r.bauteil||r.gebaeude||r["gebäude"]||"";
   const impRooms=()=>{if(!impTxt.trim())return;const d=parseCSV(impTxt);if(!d.length){flash("Keine Daten");return;}
@@ -1644,7 +1721,7 @@ function App(){
   const delFen=(rId,fId)=>{const cf=gF(gR(projRef.current,rId),fId);if(cf)phDel(photoIdsIn(cf));mut(p=>{const r=gR(p,rId);if(r)r.fenster=(r.fenster||[]).filter(x=>x.id!==fId);});};
   const delVg=(rId,fId,vId)=>{const cf=gF(gR(projRef.current,rId),fId);
     if(cf&&!cf.isVg&&(cf.verglasungen||[]).length>1&&fenSkizze(cf)){const lf=geoLeaves(cf.geometrie).find(l=>l.node.vg===vId);   // Skizze: Feld entfernen, Verglasungen folgen
-      if(lf&&lf.path!==""){geoEdit(rId,fId,geoRemove(cf.geometrie,lf.path),{t:"remove",path:lf.path,ok:true});return;}}
+      if(lf&&lf.path!=="")return geoEdit(rId,fId,geoRemove(cf.geometrie,lf.path),{t:"remove",path:lf.path,ok:true});}   // false = Rückfrage offen oder abgebrochen
     if(cf)phDel(cf.isVg||cf.verglasungen.length<=1?photoIdsIn(cf):photoIdsIn(gV(cf,vId)));mut(p=>{const r=gR(p,rId);if(!r)return;
     const f=gF(r,fId);if(!f)return;
     if(f.isVg||f.verglasungen.length<=1){r.fenster=r.fenster.filter(x=>x.id!==fId);} // remove whole pseudo-fenster or last vg
@@ -1685,10 +1762,18 @@ function App(){
   const hasZ=()=>proj?.zustandModus&&proj.zustandModus!=="Keine"&&isA("zustandRahmen");
   const getDef=(k,fenRec,vgRec)=>resolveDef(k,fenRec,vgRec,proj);
 
+  if(fremd)return <div style={{...$.app,display:"flex",flexDirection:"column",gap:12,alignItems:"center",justifyContent:"center",minHeight:"100vh",padding:24,textAlign:"center"}}>
+    <div style={{fontWeight:800,fontSize:17}}>{fremd==="belegt"?"FensterCheck ist bereits geöffnet":"In einem anderen Fenster übernommen"}</div>
+    <div style={{fontSize:13,color:C.tx2,maxWidth:420,lineHeight:1.5}}>{fremd==="belegt"?"In einem anderen Tab oder als installierte App läuft FensterCheck schon. Zwei offene Fenster würden sich gegenseitig überschreiben. Am besten dort weiterarbeiten und dieses Fenster schliessen.":"FensterCheck wird jetzt in einem anderen Tab oder Fenster bearbeitet. Dieses Fenster speichert nichts mehr."}</div>
+    {fremd==="belegt"?<><button style={{...$.btn,...$.bP}} onClick={()=>location.reload()}>Erneut prüfen</button><button style={{...$.btn,...$.bO}} onClick={()=>{if(confirm("Hier weiterarbeiten? Das andere Fenster speichert danach nichts mehr; eine dort noch nicht gespeicherte Eingabe geht verloren."))start(true);}}>Hier weiterarbeiten</button></>
+    :<button style={{...$.btn,...$.bP}} onClick={()=>location.reload()}>Neu laden</button>}</div>;
   if(loading)return <div style={{...$.app,display:"flex",flexDirection:"column",gap:12,alignItems:"center",justifyContent:"center",minHeight:"100vh",padding:24,textAlign:"center"}}>
     {bootErr?<><div style={{fontWeight:800,color:C.err}}>⚠ Daten konnten nicht geladen werden</div><div style={{fontSize:12,color:C.tx2}}>{bootErr}</div><div style={{fontSize:12,color:C.tx2}}>Ist FensterCheck in einem anderen Tab geöffnet? Diesen schließen und neu laden.</div><button style={{...$.btn,...$.bP}} onClick={()=>location.reload()}>Neu laden</button></>
     :<span style={{color:C.tx2}}>{bootMsg||"Laden…"}</span>}</div>;
-  const Toast=(toast||busyMsg)?<div style={{position:"fixed",bottom:24,left:"50%",transform:"translateX(-50%)",background:C.sf2,color:C.tx,padding:"9px 18px",borderRadius:8,fontSize:14,fontWeight:600,zIndex:300,boxShadow:"0 4px 20px rgba(0,0,0,0.4)",border:`1px solid ${C.bd}`}}>{busyMsg||toast}</div>:null;
+  const tBox={position:"fixed",bottom:24,left:"50%",transform:"translateX(-50%)",background:C.sf2,color:C.tx,padding:"9px 18px",borderRadius:8,fontSize:14,fontWeight:600,zIndex:300,boxShadow:"0 4px 20px rgba(0,0,0,0.4)",border:`1px solid ${C.bd}`};
+  // Speicherfehler bleibt sichtbar, bis wieder gespeichert ist (ein kurzer Hinweis wird vor Ort übersehen); während Import/ZIP ist die Oberfläche gesperrt
+  const Toast=<>{saveErr&&<div style={{position:"fixed",top:0,left:0,right:0,zIndex:650,background:C.err,color:"#fff",padding:"8px 12px",paddingTop:"max(8px, env(safe-area-inset-top))",fontSize:13,fontWeight:700,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",justifyContent:"center"}}><span>⚠ Nicht gespeichert: {saveErr}</span>{proj&&projects.some(x=>x.id===proj.id)&&<button style={{...$.btn,...$.bS,background:"#fff",color:C.err,padding:"4px 10px"}} onClick={()=>projRef.current&&save(projRef.current)}>Erneut speichern</button>}<button style={{...$.btn,...$.bS,background:"transparent",color:"#fff",border:"1px solid #fff",padding:"4px 10px"}} onClick={()=>setSaveErr(null)}>✕</button></div>}
+    {busyMsg?<div style={{position:"fixed",inset:0,zIndex:600,background:"rgba(11,15,20,0.55)"}}><div style={tBox}>⏳ {busyMsg}</div></div>:toast?<div style={tBox}>{toast}</div>:null}</>;
 
   // HOME
   // Dialog «Neues Fenster» (Raum, Fensteransicht, Messung): Nummer nach Vorbild/Schema, Aufteilung gleich beim Anlegen, danach öffnen
@@ -1751,7 +1836,7 @@ function App(){
     let res=null;mut(q=>{const ff=gF(gR(q,rId),fId);if(ff)res=typAssign(ff,t,{geo:mode});});if(res&&res.removed.length)phDel(res.removed.flatMap(v=>photoIdsIn(v)));flash(`Typ ${t.kurz} zugewiesen`);};
   const unassignTyp=(rId,fId)=>{mut(q=>{const f=gF(gR(q,rId),fId);if(f)delete f.typ;});flash("Typ gelöst");};
   const saveAsTypFrom=(rId,fId)=>saveAsTyp(rId,fId);
-  const saveAsTyp=(rId,fId)=>{const p=projRef.current,f=gF(gR(p,rId),fId);if(!f)return;const st=typStem(f.nr),def=st&&!(p.typen||[]).some(t=>_sv(t.kurz).toLowerCase()===st.toLowerCase())?st:nextTypKurz(p);
+  const saveAsTyp=(rId,fId)=>{const p=projRef.current,f=gF(gR(p,rId),fId);if(!f)return;const st=typStemR(f.nr,gR(p,rId)),def=st&&!(p.typen||[]).some(t=>_sv(t.kurz).toLowerCase()===st.toLowerCase())?st:nextTypKurz(p);
     const kurz=prompt("Kürzel des neuen Fenstertyps",def);if(kurz==null||!kurz.trim())return;const t=typFromFen(f,{kurz:kurz.trim()});
     mut(q=>{q.typen=[...(q.typen||[]),t];const ff=gF(gR(q,rId),fId);if(ff)typAssign(ff,t,{geo:"typ"});});flash(`Typ ${t.kurz} angelegt`);setTypEd({id:t.id,draft:JSON.parse(JSON.stringify(t))});};
   // Zeile «Typ» an Fensterkarte und Blatt «Fenster bearbeiten»
@@ -1767,8 +1852,8 @@ function App(){
       {ts.length>0&&<select style={{...$.sel,...$.selS,width:"auto",maxWidth:170}} value="" onChange={e=>e.target.value&&assignTyp(rm.id,f.id,e.target.value)}><option value="">{t?"Typ ändern …":"Typ zuweisen …"}</option>{ts.filter(x=>x.id!==f.typ).map(x=><option key={x.id} value={x.id}>{x.kurz}{x.name?" · "+x.name:""}</option>)}</select>}
       {!t&&<button style={sb} onClick={()=>saveAsTyp(rm.id,f.id)}>Als Typ speichern</button>}
     </div>;};
-  const typSheet=()=>{if(!typEd||!proj)return null;const p=proj,e=typEd,d=e.draft,upd=o=>setTypEd(x=>({...x,draft:{...x.draft,...o}}));
-    const fs=e.id?typFenster(p,e.id):[],sf=o=>setTypEd(x=>({...x,draft:{...x.draft,...o(x.draft)}}));   // funktional: verzögerte Eingaben überschreiben nichts
+  const typSheet=()=>{if(!typEd||!proj)return null;const p=proj,e=typEd,d=e.draft,upd=o=>setTypEd(x=>x?{...x,draft:{...x.draft,...o}}:x);
+    const fs=e.id?typFenster(p,e.id):[],sf=o=>setTypEd(x=>x?{...x,draft:{...x.draft,...o(x.draft)}}:x);   // funktional: verzögerte Eingaben überschreiben nichts
     return <div style={$.modal} onClick={()=>setTypEd(null)}><div style={{...$.modalC,maxWidth:600}} onClick={ev=>ev.stopPropagation()}><div style={$.modalH}/>
       <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:10}}><div style={{fontWeight:800,fontSize:16}}>🧩 Fenstertyp {e.id?"bearbeiten":"anlegen"}</div><button style={{...$.btn,...$.bP,...$.bS,padding:"6px 18px"}} onClick={saveTyp}>Übernehmen</button></div>
       <div style={{display:"flex",gap:8,marginBottom:8,flexWrap:"wrap"}}><div style={{flex:"1 1 110px"}}><label style={$.lbl}>Kürzel</label><input style={$.inp} value={d.kurz} onChange={ev=>upd({kurz:ev.target.value})} placeholder="z.B. T01 oder FE09"/></div>
@@ -1778,7 +1863,7 @@ function App(){
       <div style={$.card}><div style={$.cardT}>Konstruktion</div>{TYP_FIELDS.map(k=><FldInp key={k} k={k} def={FIELDS[k]} value={(d.data||{})[k]||""} source={(d.sources||{})[k]||""} showSrc={p.showSrc}
           onVal={v=>sf(x=>({data:{...x.data,[k]:v}}))} onSrc={sv=>sf(x=>({sources:{...x.sources,[k]:sv}}))}/>)}
         <label style={$.lbl}>Rahmen-Abmessungen</label><RahmenMasse val={d.rahmenmasse} onChange={nm=>sf(()=>({rahmenmasse:nm}))}/></div>
-      <div style={$.card}><Photos label="Referenzfoto" photos={d.photos||[]} onAdd={ph=>setTypEd(x=>({...x,draft:{...x.draft,photos:[...(x.draft.photos||[]),ph]}}))} onDel={pid=>upd({photos:(d.photos||[]).filter(x=>x.id!==pid)})}/>
+      <div style={$.card}><Photos label="Referenzfoto" photos={d.photos||[]} onAdd={ph=>setTypEd(x=>x?{...x,draft:{...x.draft,photos:[...(x.draft.photos||[]),ph]}}:x)} onDel={pid=>upd({photos:(d.photos||[]).filter(x=>x.id!==pid)})}/>
         {(p.docs||[]).length>0&&<><label style={{...$.lbl,marginTop:8}}>Unterlagen (Detail, Datenblatt …)</label><div style={{display:"flex",gap:4,flexWrap:"wrap"}}>{sortedDocs(p).filter(x=>!isPlanDoc(x)).concat(sortedDocs(p).filter(isPlanDoc)).map(x=>{const on=(d.docIds||[]).includes(x.id);
           return <button key={x.id} style={{...$.btn,...$.bS,padding:"4px 9px",fontSize:11,...(on?$.bP:$.bO)}} onClick={()=>upd({docIds:on?d.docIds.filter(y=>y!==x.id):[...(d.docIds||[]),x.id]})}>{docTitle(x)}</button>;})}</div></>}
         <label style={{...$.lbl,marginTop:8}}>Bemerkung</label><textarea style={{...$.inp,...$.inpS,minHeight:44}} value={d.notizen||""} onChange={ev=>upd({notizen:ev.target.value})}/></div>
@@ -1823,7 +1908,7 @@ function App(){
       <button style={{...$.btn,...$.bP,...$.bBl}} disabled={!list.length||!sel.size} onClick={go}>{sel.size} Typen anlegen und zuweisen</button></div></div>;};
 
   // Skizzen-Änderung an einem Typ-Fenster für alle Fenster des Typs: neue Typ-Skizze, Vorschau wie im Typ-Blatt
-  const typFromEdit=(cf,ty,ng)=>{const k=typGeoFromEdit(cf.geometrie,ng,ty.kSeq),d=typNorm({...ty,geometrie:k.geo,kSeq:k.seq});setTypAsk({d,plan:typPlan(projRef.current,ty.id,d)});};
+  const typFromEdit=(cf,ty,ng)=>{const k=typGeoFromEdit(ty.geometrie,ng,ty.kSeq,cf.geometrie),d=typNorm({...ty,geometrie:k.geo,kSeq:k.seq});setTypAsk({d,plan:typPlan(projRef.current,ty.id,d)});};
   const scopeModal=()=>{if(!scopeAsk||!proj)return null;const a=scopeAsk,cf=gF(gR(proj,a.rId),a.fId),ty=cf&&typOf(proj,cf);if(!cf||!ty)return null;const n=typFenster(proj,ty.id).length;
     const go=sc=>{setScopeAsk(null);setGeoScope({fId:a.fId,scope:sc==="neu"?"fen":sc});if(sc==="typ"){typFromEdit(cf,ty,a.ng);return;}
       const ok=geoEdit(a.rId,a.fId,a.ng,{...(a.op||{}),scoped:true});if(ok!==false&&sc==="neu")saveAsTypFrom(a.rId,a.fId);};
@@ -1837,7 +1922,7 @@ function App(){
   const ovl=()=><>{newFenModal()}{fenSheet()}{typSheet()}{typAskModal()}{typAsgModal()}{typSugModal()}{scopeModal()}{pv&&<PhotoViewer photos={pv.photos} start={0} title={pv.title} onClose={()=>setPv(null)}/>}</>;
 
   if(view==="home")return <div className="app" style={$.app}><div style={$.hdr}><div style={{flex:1}}><div style={{fontSize:19,fontWeight:800}}>🔍 FensterCheck</div><div style={{fontSize:10,color:C.tx2,letterSpacing:"0.5px"}}>FENSTERERFASSUNG</div></div><button style={$.hdrB} onClick={()=>setView("info")}>ℹ️</button><button style={$.hdrB} onClick={()=>setView("settings")}>⚙</button></div><div className="body" style={$.body}>
-    {projects.length>0&&projects.map(p=>{const s=pSt(p);return <div key={p.id} style={$.li} onClick={()=>{setProj(p);setView("survey");}}><div style={{flex:1,minWidth:0}}><div style={{fontWeight:700,marginBottom:2}}>{p.name||"Unbenannt"}</div><div style={{fontSize:12,color:C.tx2}}>{p.gebaeude||"—"} · {s.rooms}R · {s.m}M</div></div><div style={{display:"flex",gap:6,alignItems:"center"}}><button style={{...$.btn,...$.bO,...$.bS,padding:"5px 8px"}} onClick={e=>{e.stopPropagation();setProj(p);setView("setup");}}>⚙</button><span style={{color:C.tx3}}>›</span></div></div>;})}
+    {projects.length>0&&projects.map(p=>{const s=pSt(p);return <div key={p.id} style={$.li} onClick={()=>{neuSitz();setProj(p);setView("survey");}}><div style={{flex:1,minWidth:0}}><div style={{fontWeight:700,marginBottom:2}}>{p.name||"Unbenannt"}</div><div style={{fontSize:12,color:C.tx2}}>{p.gebaeude||"—"} · {s.rooms}R · {s.m}M</div></div><div style={{display:"flex",gap:6,alignItems:"center"}}><button style={{...$.btn,...$.bO,...$.bS,padding:"5px 8px"}} onClick={e=>{e.stopPropagation();setProj(p);setView("setup");}}>⚙</button><span style={{color:C.tx3}}>›</span></div></div>;})}
     <button style={{...$.btn,...$.bP,...$.bBl,marginTop:16}} onClick={createProj}>+ Neues Projekt</button>
     <label style={{...$.btn,...$.bO,...$.bBl,marginTop:8,cursor:"pointer"}}>
       📂 Projekt importieren (ZIP oder JSON)
@@ -2029,7 +2114,7 @@ function App(){
       if(hasData(p)){flash("⚠ Moduswechsel bei vorhandenen Daten nicht möglich. Neues Projekt erstellen.");return;}
       setProj({...p,modus:m});
     };
-  return <div className="app" style={$.app}><div style={$.hdr}><button style={$.hdrB} onClick={()=>setView(p.rooms?.length?"survey":"home")}>← Zurück</button><div style={$.hdrT}>Einrichtung</div><button style={$.hdrB} onClick={()=>{save(p);setView("survey");flash("✓");}}>Fertig</button></div><div className="body" style={$.body}>
+  return <div className="app" style={$.app}><div style={$.hdr}><button style={$.hdrB} onClick={()=>{const alt=projects.find(x=>x.id===p.id);if(alt&&alt!==p)save(p);setView(p.rooms?.length?"survey":"home");}}>← Zurück</button><div style={$.hdrT}>Einrichtung</div><button style={$.hdrB} onClick={()=>{save(p);setView("survey");flash("✓");}}>Fertig</button></div><div className="body" style={$.body}>
     <div style={$.card}><div style={$.cardT}>Projekt</div><div style={{marginBottom:8}}><label style={$.lbl}>Name</label><input style={$.inp} value={p.name||""} onChange={e=>setProj({...p,name:e.target.value})} placeholder="Projektname"/></div><div style={{marginBottom:8}}><label style={$.lbl}>Gebäude</label><input style={$.inp} value={p.gebaeude||""} onChange={e=>setProj({...p,gebaeude:e.target.value})}/></div><div><label style={$.lbl}>Adresse</label><input style={$.inp} value={p.adresse||""} onChange={e=>setProj({...p,adresse:e.target.value})}/></div></div>
     <div style={$.card}><div style={$.cardT}>Begehung</div>
       <div style={{display:"flex",gap:8,marginBottom:8}}>
@@ -2296,7 +2381,7 @@ function App(){
     if(!rm||!f||!v){setView("room");return null;}
     const isV=p.modus==="verglasung";const label=isV?f.nr:`${f.nr} · Verglasung ${v.nr}`;const vf=vFs();
     const mess=profMess(p),msKeys=profMs(p),msTa=msKeys.includes(msT)?msT:msKeys[0];   // Messprofil: nur dessen Messart(en)
-    const vfld=([k,d])=><FldInp key={k} k={k} def={d} value={v.data?.[k]||""} source={v.sources?.[k]||""} onVal={val=>setFV(rm.id,f.id,v.id,k,val)} onSrc={sv=>setFS(rm.id,f.id,v.id,k,sv)} defaultVal={getDef(k,f,v)} showSrc={proj?.showSrc}/>;
+    const vfld=([k,d])=><FldInp key={v.id+":"+k} k={k} def={d} value={v.data?.[k]||""} source={v.sources?.[k]||""} onVal={val=>setFV(rm.id,f.id,v.id,k,val)} onSrc={sv=>setFS(rm.id,f.id,v.id,k,sv)} defaultVal={getDef(k,f,v)} showSrc={proj?.showSrc}/>;
     let all=[];rm.fenster.forEach(x=>x.verglasungen.forEach(y=>all.push({f:x,v:y})));const idx=all.findIndex(x=>x.v.id===v.id);const tot=all.length;const msd=all.filter(x=>vgDone(p,x.f,x.v)).length;
     const go=i=>{setFen(all[i].f);setVg(all[i].v);setNumVal("");};
     const navTo=(i)=>guardNav(()=>go(i));
@@ -2306,7 +2391,7 @@ function App(){
     // Diese Verglasung löschen (letzte Verglasung = ganzes Fenster), danach zur Verglasung an derselben Stelle bzw. zurück in den Raum
     const delHere=()=>{const last=isV||(f.verglasungen||[]).length<=1,i=inhalt(v);
       if(!confirm((last&&!isV?`Fenster ${f.nr} hat nur diese Verglasung – Fenster komplett löschen?`:`${isV?f.nr:"Verglasung "+v.nr+" von "+f.nr+(fenSkizze(f)?" samt Feld in der Skizze":"")} löschen?`)+(i?` Enthält ${i}.`:"")))return;
-      const rest=all.filter(x=>last?x.f.id!==f.id:x.v.id!==v.id),tgt=rest[Math.min(idx,rest.length-1)];delVg(rm.id,f.id,v.id);setNumVal("");flash("Gelöscht");
+      const rest=all.filter(x=>last?x.f.id!==f.id:x.v.id!==v.id),tgt=rest[Math.min(idx,rest.length-1)];if(delVg(rm.id,f.id,v.id)===false)return;setNumVal("");flash("Gelöscht");
       const r2=gR(projRef.current,rm.id),f2=tgt&&gF(r2,tgt.f.id),v2=f2&&gV(f2,tgt.v.id);if(f2&&v2){setFen(f2);setVg(v2);}else setView("room");};
 
     // Add extra verglasung and navigate to it
@@ -2373,7 +2458,7 @@ function App(){
       </div>;})()}
     {!isV&&!fenSkizze(f)&&(mess||isA("geometrie"))&&<div style={{...$.card,padding:"8px 10px",display:"flex",alignItems:"center",gap:8}}><span style={{flex:1,fontSize:12,color:C.tx2}}>Aufteilung: keine Skizze · {(f.verglasungen||[]).length} Verglasung{(f.verglasungen||[]).length===1?"":"en"}</span><button style={{...$.btn,...$.bO,...$.bS,padding:"6px 10px"}} onClick={()=>guardNav(()=>setFenEd({fId:f.id}))}>✎ Aufteilung</button></div>}
     {mess&&msCard()}
-    {isA("stempel")&&<div style={$.card}><div style={$.cardT}>Glasstempel</div><DInp style={{...$.inp,...$.inpS}} value={v.data?.stempel||""} onCommit={val=>setFV(rm.id,f.id,v.id,"stempel",val)} placeholder="Herstellerangaben"/><div style={{marginTop:6}}><Photos label="Stempel-Foto" photos={(v.photos||[]).filter(p=>p.isStempel)} onAdd={ph=>addPh(rm.id,f.id,v.id,{...ph,isStempel:true})} onDel={pid=>delPh(rm.id,f.id,v.id,pid)}/></div></div>}
+    {isA("stempel")&&<div style={$.card}><div style={$.cardT}>Glasstempel</div><DInp key={v.id} style={{...$.inp,...$.inpS}} value={v.data?.stempel||""} onCommit={val=>setFV(rm.id,f.id,v.id,"stempel",val)} placeholder="Herstellerangaben"/><div style={{marginTop:6}}><Photos label="Stempel-Foto" photos={(v.photos||[]).filter(p=>p.isStempel)} onAdd={ph=>addPh(rm.id,f.id,v.id,{...ph,isStempel:true})} onDel={pid=>delPh(rm.id,f.id,v.id,pid)}/></div></div>}
     {secFs("aufbau").length>0&&<div style={$.card}><Sec title="Aufbau">{secFs("aufbau").map(vfld)}
       {!isV&&(f.verglasungen||[]).length>1&&secFs("aufbau").some(([k])=>String(v.data?.[k]??"").trim())&&<button style={{...$.btn,...$.bO,...$.bS,marginTop:4}} onClick={()=>{const keys=secFs("aufbau").map(([k])=>k),d=vgCopyDiff(f,v.id,keys),n=f.verglasungen.length-1;
         if(!confirm(`Aufbau-Angaben von V${v.nr} auf die ${n} übrigen Verglasung${n===1?"":"en"} von ${f.nr} übertragen?`+(d.length?` Überschreibt: ${d.slice(0,6).map(x=>`V${x.nr} ${FIELDS[x.k]?.label||x.k}: ${x.alt} → ${x.neu}`).join("; ")}${d.length>6?" …":""}`:"")))return;
@@ -2382,7 +2467,7 @@ function App(){
     {(fvOn||(v.photos||[]).some(p=>p.art==="reflex"))&&<div style={$.card}><Photos label="Reflexfotos" noAdd={!fvOn} photos={(v.photos||[]).filter(p=>p.art==="reflex")} onAdd={ph=>addPh(rm.id,f.id,v.id,{...ph,art:"reflex"})} onDel={pid=>delPh(rm.id,f.id,v.id,pid)}/></div>}
     {!mess&&msCard()}
     {secFs("vkenn").length>0&&<div style={$.card}><Sec title="Kennwerte" collapsed summary={kennSum(secFs("vkenn"),v,f,v)}>{secFs("vkenn").map(vfld)}</Sec></div>}
-    <div style={$.card}><div style={$.cardT}>Bemerkungen</div><DInp multiline style={{...$.inp,...$.inpS}} value={v.notizen||""} onCommit={t=>setNotiz(rm.id,f.id,v.id,t)} placeholder="Auffälligkeiten, Hinweise zur Verglasung…"/></div>
+    <div style={$.card}><div style={$.cardT}>Bemerkungen</div><DInp key={v.id} multiline style={{...$.inp,...$.inpS}} value={v.notizen||""} onCommit={t=>setNotiz(rm.id,f.id,v.id,t)} placeholder="Auffälligkeiten, Hinweise zur Verglasung…"/></div>
     {/* Navigation */}
     <div style={{display:"flex",gap:6,marginTop:8}}>
       {idx>0&&<button style={{...$.btn,...$.bO,flex:1}} onClick={()=>navTo(idx-1)}>← Vorherige</button>}
@@ -2404,6 +2489,9 @@ function App(){
   return null;
 }
 
+// iOS lässt den Fokus im Textfeld, wenn man einen Knopf antippt (kein blur): die noch nicht übernommene Eingabe käme erst nach der Aktion
+// an oder ginge verloren. Deshalb vor jedem Klick ausserhalb des Feldes den Fokus lösen – Android und PC tun das von sich aus.
+if(typeof document!=="undefined"&&document.addEventListener)document.addEventListener("click",e=>{const a=document.activeElement;if(a&&a!==e.target&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA")&&!a.contains(e.target))a.blur();},true);
 if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').catch(()=>{});}
 ReactDOM.createRoot(document.getElementById('root')).render(<ErrorBoundary><App/></ErrorBoundary>);
 </script>

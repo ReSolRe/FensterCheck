@@ -24,6 +24,9 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
+  // Nur eigene GET-Anfragen behandeln. Alles andere (POST/PUT, fremde Adressen wie ein künftiger
+  // Cloud-Speicher) geht unverändert ins Netz – sonst würden Server-Antworten dauerhaft gecacht.
+  if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
   // App-Shell (Navigationen): sofort aus dem Cache antworten, im Hintergrund
   // aktualisieren – neue Versionen erscheinen beim nächsten Öffnen, ohne dass
   // ein Cache-Bump nötig ist. Offline funktioniert unverändert.
