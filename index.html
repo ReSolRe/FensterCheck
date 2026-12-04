@@ -316,7 +316,20 @@ function nrMatch(nr,pat){const rx="^"+String(pat||"").trim().replace(/[.+^${}()|
 // Die kopierten Angaben stehen in kopie{feld:1} = «übernommen, vor Ort noch nicht bestätigt»: Sie zählen nicht als erfasst
 // (vgErf, vgInhalt), bis sie geändert oder bestätigt werden (setDataVal, vgKopieWeg). Planungswerte (Quelle P) zählen ohnehin nicht.
 function vgNeu(tpl){const v={id:uid(),nr:0,messungen:[],data:{...((tpl&&tpl.data)||{})},sources:{...((tpl&&tpl.sources)||{})},photos:[],notizen:""};
-  const ks=Object.keys(v.data).filter(k=>v.data[k]!=null&&String(v.data[k]).trim()&&v.sources[k]!=="P");if(ks.length){v.kopie={};ks.forEach(k=>{v.kopie[k]=1;});}return v;}
+  return vgKopieSetz(v);}
+// Alle vorhandenen Angaben einer Verglasung als «übernommen» vermerken (ohne Planungswerte und leere Felder; verändert v)
+function vgKopieSetz(v){const ks=Object.keys(v.data||{}).filter(k=>v.data[k]!=null&&String(v.data[k]).trim()&&(v.sources||{})[k]!=="P");
+  if(ks.length){v.kopie={};ks.forEach(k=>{v.kopie[k]=1;});}else delete v.kopie;return v;}
+// Kopie eines Fensters (Duplizieren): neue IDs, ohne Fotos, Messwerte, Verortung, «nicht messbar». Glasangaben und Rahmenzustand der Kopie
+// sind «übernommen» (v.kopie, f.kopie.zustandRahmen) – sie zählt erst als erfasst, wenn die Angaben geändert oder bestätigt sind
+function fenKopie(f){const c=JSON.parse(JSON.stringify(f));c.id=uid();c.photos=[];delete c.pos;const map={};
+  (c.verglasungen||[]).forEach(v=>{const o=v.id;v.id=uid();map[o]=v.id;v.messungen=[];v.photos=[];delete v.msSkip;vgKopieSetz(v);});
+  if(c.geometrie)c.geometrie=geoRemapVg(c.geometrie,map);if(c.zustandRahmen)c.kopie={zustandRahmen:1};else delete c.kopie;return c;}
+function raumKopie(room){const c=JSON.parse(JSON.stringify(room));c.id=uid();c.photos=[];delete c.pos;c.fenster=(c.fenster||[]).map(fenKopie);return c;}
+// Übernommenes an einem Fenster: Nummern der betroffenen Verglasungen, zu = Rahmenzustand übernommen
+function fenKopieInfo(f){return {vg:((f&&f.verglasungen)||[]).filter(v=>vgKopieKeys(v).length).map(v=>v.nr),zu:!!(f&&f.zustandRahmen&&f.kopie&&f.kopie.zustandRahmen)};}
+// Alles Übernommene eines Fensters bestätigen (Rahmenzustand und alle Verglasungen); Rückgabe: Zahl der Vermerke (verändert f)
+function fenKopieWeg(f){let c=vgKopieWeg(f);((f&&f.verglasungen)||[]).forEach(v=>{c+=vgKopieWeg(v);});return c;}
 // Übernommene, noch nicht bestätigte Felder einer Verglasung (nur solche mit Wert)
 function vgKopieKeys(v){return Object.keys((v&&v.kopie)||{}).filter(k=>v.kopie[k]&&(v.data||{})[k]!=null&&String(v.data[k]).trim());}
 // Kennzeichnung «übernommen» entfernen (keys fehlt = alle); Rückgabe: Zahl der entfernten (verändert v)
@@ -806,7 +819,7 @@ function msStats(list){const w=list.map(m=>m.wert).filter(x=>typeof x==="number"
 // Foto oder Rahmenzustand am Fenster. Die Fenster-Daten zählen bewusst NICHT: sie sind oft aus Plänen vorbelegt (Fassade,
 // Bauart, Maße) und würden sonst alle Verglasungen des Fensters von Anfang an als erledigt zeigen. Ebenso zählen Angaben
 // an der Verglasung mit Quelle «P» (Planungsdaten, z.B. aus der Fensterliste vorbelegt) nicht.
-const vgErf=(f,v)=>(v?.messungen?.length>0)||((v?.photos||[]).length>0)||Object.entries(v?.data||{}).some(([k,x])=>x&&(""+x).trim()&&datZaehlt(v,k))||((f?.photos||[]).length>0)||!!f?.zustandRahmen;
+const vgErf=(f,v)=>(v?.messungen?.length>0)||((v?.photos||[]).length>0)||Object.entries(v?.data||{}).some(([k,x])=>x&&(""+x).trim()&&datZaehlt(v,k))||((f?.photos||[]).length>0)||(!!f?.zustandRahmen&&!f?.kopie?.zustandRahmen);
 // Feldwert setzen (mutiert t = Fenster/Verglasung). Ein geänderter Planungswert (Quelle «P») ist danach kein Planungswert
 // mehr – die Quelle P entfällt, der Wert zählt als vor Ort erfasst. Dasselbe gilt für übernommene Werte (kopie).
 function setDataVal(t,k,val){if(!t.data)t.data={};const old=t.data[k];t.data[k]=val;
@@ -1722,9 +1735,9 @@ function App(){
     if(vi>=0&&rmv.some(v=>v.id===vg.id)&&res.verglasungen.length){setVg(res.verglasungen[Math.min(vi,res.verglasungen.length-1)]);setNumVal("");}
     if(op&&op.msg)flash(op.msg);else if(res.created||rmv.length)flash([res.created?`+${res.created} Verglasung${res.created===1?"":"en"}`:"",rmv.length?`−${rmv.length} Verglasung${rmv.length===1?"":"en"}`:""].filter(Boolean).join(" · "));
     return true;};
-  const cloneRoomData=room=>{const c=JSON.parse(JSON.stringify(room));c.id=uid();c.photos=[];delete c.pos;(c.fenster||[]).forEach(f=>{f.id=uid();f.photos=[];delete f.pos;const map={};(f.verglasungen||[]).forEach(v=>{const o=v.id;v.id=uid();map[o]=v.id;v.messungen=[];v.photos=[];delete v.msSkip;});if(f.geometrie)f.geometrie=geoRemapVg(f.geometrie,map);});return c;};
+  const cloneRoomData=raumKopie;
   const dupRoom=(rId,count)=>{mut(p=>{const idx=p.rooms.findIndex(x=>x.id===rId);if(idx<0)return;const r=p.rooms[idx];const N=Math.max(1,count|0||1);const taken=new Set(p.rooms.map(x=>x.raumnummer));const baseNm=r.raumnummer||r.raumId||"Raum";let n=2;for(let i=0;i<N;i++){const c=cloneRoomData(r);c.geschoss=r.geschoss;let nm;do{nm=`${baseNm} (${n})`;n++;}while(taken.has(nm));taken.add(nm);c.raumnummer=nm;p.rooms.splice(idx+1+i,0,c);}});flash("Raum dupliziert");};
-  const cloneFenData=f=>{const c=JSON.parse(JSON.stringify(f));c.id=uid();c.photos=[];delete c.pos;const map={};(c.verglasungen||[]).forEach(v=>{const o=v.id;v.id=uid();map[o]=v.id;v.messungen=[];v.photos=[];delete v.msSkip;});if(c.geometrie)c.geometrie=geoRemapVg(c.geometrie,map);return c;};
+  const cloneFenData=fenKopie;
   const dupFen=(rId,fId,count)=>{let names=[];mut(p=>{const r=gR(p,rId);if(!r)return;const idx=r.fenster.findIndex(x=>x.id===fId);if(idx<0)return;const src=r.fenster[idx];const N=Math.max(1,count|0||1);names=dupNames(p,rId,src.nr||`F${idx+1}`,N);for(let i=0;i<N;i++){const c=cloneFenData(src);c.nr=names[i];r.fenster.splice(idx+1+i,0,c);}});flash(names.length===1?`Kopie ${names[0]} angelegt`:`${names.length} Kopien: ${names[0]} … ${names[names.length-1]}`);};
   const quickAdd=(rId,n)=>{mut(p=>{const r=gR(p,rId);if(!r)return;const s=nextNr(r,"V");for(let i=0;i<n;i++)r.fenster.push({id:uid(),nr:`V${s+i}`,isVg:1,verglasungen:[{id:uid(),nr:1,messungen:[],data:{},sources:{},photos:[],notizen:""}],data:{},sources:{},photos:[],notizen:""});});flash(`+${n}`);};
 
@@ -1760,8 +1773,9 @@ function App(){
     mut(p=>{const v=gV(gF(gR(p,rId),fId),vId);if(!v)return;v.messungen=(v.messungen||[]).filter(m=>m.id!==mId);if(phs.length)v.photos=(v.photos||[]).filter(x=>x.msId!==mId);});if(phs.length)phDel(phs);};
   const setFV=(rId,fId,vId,k,val)=>{mut(p=>{const t=vId?gV(gF(gR(p,rId),fId),vId):gF(gR(p,rId),fId);if(t)setDataVal(t,k,val);});};
   const setFS=(rId,fId,vId,k,s)=>{mut(p=>{const t=vId?gV(gF(gR(p,rId),fId),vId):gF(gR(p,rId),fId);if(t){if(!t.sources)t.sources={};t.sources[k]=s;vgKopieWeg(t,[k]);}});};
-  const vgBestaet=(rId,fId,vId)=>{mut(p=>{vgKopieWeg(gV(gF(gR(p,rId),fId),vId));});flash("Angaben bestätigt");};   // übernommene Angaben gelten als vor Ort geprüft
-  const setZu=(rId,fId,v)=>{mut(p=>{const f=gF(gR(p,rId),fId);if(f)f.zustandRahmen=v;});};
+  const vgBestaet=(rId,fId,vId)=>{mut(p=>{const f=gF(gR(p,rId),fId);vgKopieWeg(gV(f,vId));vgKopieWeg(f);});flash("Angaben bestätigt");};   // übernommene Angaben (Verglasung + Rahmenzustand des Fensters) gelten als vor Ort geprüft
+  const fenBestaet=(rId,fId)=>{mut(p=>{fenKopieWeg(gF(gR(p,rId),fId));});flash("Angaben bestätigt");};   // … für das ganze Fenster
+  const setZu=(rId,fId,v)=>{mut(p=>{const f=gF(gR(p,rId),fId);if(f){f.zustandRahmen=v;vgKopieWeg(f,["zustandRahmen"]);}});};
   const setNotiz=(rId,fId,vId,txt)=>{mut(p=>{const t=vId?gV(gF(gR(p,rId),fId),vId):gF(gR(p,rId),fId);if(t)t.notizen=txt;});};   // Bemerkung an Fenster (vId leer) oder Verglasung
   const setGeo=(rId,fId,g)=>{mut(p=>{const f=gF(gR(p,rId),fId);if(f)f.geometrie=g;});};
   const setMasse=(rId,fId,m)=>{mut(p=>{const f=gF(gR(p,rId),fId);if(f)f.rahmenmasse=m;});};
@@ -2285,6 +2299,9 @@ function App(){
     const secBlock=(f,id)=>{const sc=SECTIONS.find(x=>x.id===id),fl=secFs(id);return fl.length?<Sec key={id} title={sc.title} collapsed={sc.collapsed} summary={sc.collapsed?kennSum(fl,f,f,null):null}>{fl.map(x=>fld(f,x))}</Sec>:null;};
     return <div key={f.id} style={$.card}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}><span style={{fontWeight:800,fontSize:16,cursor:"pointer"}} title="Fenster bearbeiten: Nummer, Raum, Aufteilung" onClick={()=>setFenEd({fId:f.id})}>🪟 {f.nr} <span style={{fontSize:12,color:C.tx3,fontWeight:400}}>✎</span></span><div style={{display:"flex",alignItems:"center",gap:6}}>{(f.verglasungen||[]).length>0&&f.verglasungen.every(v=>vgDone(p,f,v))&&<span style={{...$.badge,background:C.okBg,color:C.ok}}>✓</span>}{hasPlanFor("fen",rm,f)&&<button style={{...$.btn,...$.bO,...$.bS,padding:"4px 9px"}} onClick={()=>planFor("fen",rm,f)} title="Im Plan zeigen / verorten">🗺</button>}<button style={{...$.btn,...$.bO,...$.bS,padding:"4px 9px"}} onClick={()=>{setDupFenId(f.id);setDupQty(1);setModal("dupF");}} title="Fenster duplizieren">⧉ Duplizieren</button><button style={{...$.btn,...$.bO,...$.bS,padding:"4px 9px",color:C.err}} title="Fenster löschen" onClick={()=>{const i=inhalt(f);if(confirm(`Fenster ${f.nr} löschen?`+(i?` Es enthält ${i}.`:"")+" Das lässt sich nicht rückgängig machen."))delFen(rm.id,f.id);}}>🗑</button></div></div>
         {typRow(p,rm,f,false)}
+        {(()=>{const ki=fenKopieInfo(f);return !profMess(p)&&(ki.zu||ki.vg.length>0)?<div style={{border:`1px solid ${C.warn}`,background:C.warnBg,borderRadius:10,padding:"8px 10px",marginBottom:8}}>
+          <div style={{fontSize:12,color:C.tx2,marginBottom:6}}><b style={{color:C.warn}}>Angaben übernommen – bitte prüfen:</b> {[ki.zu?"Zustand Rahmen":"",ki.vg.length?"Glasangaben V"+ki.vg.join(", V"):""].filter(Boolean).join(" · ")}. Zählt erst als erfasst, wenn geändert oder bestätigt.</div>
+          <button style={{...$.btn,...$.bO,...$.bS}} onClick={()=>fenBestaet(rm.id,f.id)}>✓ Stimmt so – alle bestätigen</button></div>:null;})()}
         <div style={{marginBottom:8}}><Photos label="Fenster-Fotos" photos={(f.photos||[]).filter(x=>!x.art)} onAdd={ph=>addPh(rm.id,f.id,null,ph)} onDel={pid=>delPh(rm.id,f.id,null,pid)}/></div>
         {(fvOn||(f.photos||[]).some(x=>x.art==="mass"))&&<div style={{marginBottom:8}}><MassFotos photos={(f.photos||[]).filter(x=>x.art==="mass")} kannNeu={fvOn} onAdd={ph=>addPh(rm.id,f.id,null,ph)} onDel={pid=>delPh(rm.id,f.id,null,pid)}/></div>}
         {secBlock(f,"lage")}{secBlock(f,"rahmen")}{secBlock(f,"funktion")}
@@ -2371,8 +2388,8 @@ function App(){
       <div style={{marginBottom:8}}><label style={$.lbl}>Raum / Bezeichnung</label><input style={$.inp} value={edR.raumnummer} onChange={e=>setEdR({...edR,raumnummer:e.target.value})}/></div>
       <div style={{marginBottom:14}}><label style={$.lbl}>Raum-ID (optional)</label><input style={$.inp} value={edR.raumId} onChange={e=>setEdR({...edR,raumId:e.target.value})}/></div>
       <button style={{...$.btn,...$.bP,...$.bBl}} onClick={()=>{if(!edR.raumnummer.trim()&&!edR.raumId.trim()){flash("Raum oder Raum-ID angeben");return;}setRoomProps(rm.id,{trakt:(edR.trakt||"").trim(),geschoss:edR.geschoss,raumnummer:edR.raumnummer.trim(),raumId:edR.raumId.trim()});setEdR(null);flash("Raum gespeichert");}}>Speichern</button></div></div>}
-    {modal==="dupR"&&<div style={$.modal} onClick={()=>setModal(null)}><div style={$.modalC} onClick={e=>e.stopPropagation()}><div style={$.modalH}/><div style={{fontWeight:800,fontSize:16,marginBottom:6}}>Raum duplizieren</div><div style={{fontSize:12,color:C.tx2,marginBottom:12}}>Erzeugt Kopien dieses Raums mit Aufbau, Geometrie und Stammdaten – ohne Messungen und Fotos. Raumnummern danach anpassen.</div><div style={{marginBottom:14}}><label style={$.lbl}>Anzahl Kopien</label><div style={{display:"flex",gap:4}}>{[1,2,3,4,5,10].map(n=><button key={n} style={{...$.btn,flex:1,...(dupQty===n?$.bP:$.bO)}} onClick={()=>setDupQty(n)}>{n}</button>)}</div></div><button style={{...$.btn,...$.bP,...$.bBl}} onClick={()=>{dupRoom(rm.id,dupQty);setModal(null);}}>Duplizieren</button></div></div>}
-    {modal==="dupF"&&<div style={$.modal} onClick={()=>setModal(null)}><div style={$.modalC} onClick={e=>e.stopPropagation()}><div style={$.modalH}/><div style={{fontWeight:800,fontSize:16,marginBottom:6}}>Fenster duplizieren</div><div style={{fontSize:12,color:C.tx2,marginBottom:12}}>Erzeugt Kopien dieses Fensters mit Daten, Geometrie und Verglasungs-Aufbau – ohne Messungen und Fotos. Zustand und Angaben danach pro Kopie anpassen.</div><div style={{marginBottom:14}}><label style={$.lbl}>Anzahl Kopien</label><div style={{display:"flex",gap:4}}>{[1,2,3,4,5,10].map(n=><button key={n} style={{...$.btn,flex:1,...(dupQty===n?$.bP:$.bO)}} onClick={()=>setDupQty(n)}>{n}</button>)}</div></div><button style={{...$.btn,...$.bP,...$.bBl}} onClick={()=>{dupFen(rm.id,dupFenId,dupQty);setModal(null);}}>Duplizieren</button></div></div>}
+    {modal==="dupR"&&<div style={$.modal} onClick={()=>setModal(null)}><div style={$.modalC} onClick={e=>e.stopPropagation()}><div style={$.modalH}/><div style={{fontWeight:800,fontSize:16,marginBottom:6}}>Raum duplizieren</div><div style={{fontSize:12,color:C.tx2,marginBottom:12}}>Erzeugt Kopien dieses Raums mit Aufbau, Geometrie und Stammdaten – ohne Messungen und Fotos. Raumnummern danach anpassen; die übernommenen Angaben zählen erst als erfasst, wenn sie geprüft sind.</div><div style={{marginBottom:14}}><label style={$.lbl}>Anzahl Kopien</label><div style={{display:"flex",gap:4}}>{[1,2,3,4,5,10].map(n=><button key={n} style={{...$.btn,flex:1,...(dupQty===n?$.bP:$.bO)}} onClick={()=>setDupQty(n)}>{n}</button>)}</div></div><button style={{...$.btn,...$.bP,...$.bBl}} onClick={()=>{dupRoom(rm.id,dupQty);setModal(null);}}>Duplizieren</button></div></div>}
+    {modal==="dupF"&&<div style={$.modal} onClick={()=>setModal(null)}><div style={$.modalC} onClick={e=>e.stopPropagation()}><div style={$.modalH}/><div style={{fontWeight:800,fontSize:16,marginBottom:6}}>Fenster duplizieren</div><div style={{fontSize:12,color:C.tx2,marginBottom:12}}>Erzeugt Kopien dieses Fensters mit Daten, Geometrie und Verglasungs-Aufbau – ohne Messungen und Fotos. Die übernommenen Angaben sind in den Kopien als «übernommen» markiert und zählen erst als erfasst, wenn sie geprüft sind (ändern oder bestätigen).</div><div style={{marginBottom:14}}><label style={$.lbl}>Anzahl Kopien</label><div style={{display:"flex",gap:4}}>{[1,2,3,4,5,10].map(n=><button key={n} style={{...$.btn,flex:1,...(dupQty===n?$.bP:$.bO)}} onClick={()=>setDupQty(n)}>{n}</button>)}</div></div><button style={{...$.btn,...$.bP,...$.bBl}} onClick={()=>{dupFen(rm.id,dupFenId,dupQty);setModal(null);}}>Duplizieren</button></div></div>}
   {ovl()}{Toast}</div>;}
 
   // FENSTER – ein Fenster allein (aus dem Plan, der Messung oder der kompakten Messliste); ‹ › blättert im Raum
@@ -2388,7 +2405,7 @@ function App(){
         <button style={{...$.btn,...$.bO,...$.bS,padding:"6px 10px"}} onClick={()=>setView("room")}>Alle Fenster im Raum</button></div>
       {fenCard(p,rm,f,"fenster")}
     </div>
-    {modal==="dupF"&&<div style={$.modal} onClick={()=>setModal(null)}><div style={$.modalC} onClick={e=>e.stopPropagation()}><div style={$.modalH}/><div style={{fontWeight:800,fontSize:16,marginBottom:6}}>Fenster duplizieren</div><div style={{fontSize:12,color:C.tx2,marginBottom:12}}>Erzeugt Kopien dieses Fensters mit Daten, Geometrie und Verglasungs-Aufbau – ohne Messungen und Fotos. Zustand und Angaben danach pro Kopie anpassen.</div><div style={{marginBottom:14}}><label style={$.lbl}>Anzahl Kopien</label><div style={{display:"flex",gap:4}}>{[1,2,3,4,5,10].map(n=><button key={n} style={{...$.btn,flex:1,...(dupQty===n?$.bP:$.bO)}} onClick={()=>setDupQty(n)}>{n}</button>)}</div></div><button style={{...$.btn,...$.bP,...$.bBl}} onClick={()=>{dupFen(rm.id,dupFenId,dupQty);setModal(null);}}>Duplizieren</button></div></div>}
+    {modal==="dupF"&&<div style={$.modal} onClick={()=>setModal(null)}><div style={$.modalC} onClick={e=>e.stopPropagation()}><div style={$.modalH}/><div style={{fontWeight:800,fontSize:16,marginBottom:6}}>Fenster duplizieren</div><div style={{fontSize:12,color:C.tx2,marginBottom:12}}>Erzeugt Kopien dieses Fensters mit Daten, Geometrie und Verglasungs-Aufbau – ohne Messungen und Fotos. Die übernommenen Angaben sind in den Kopien als «übernommen» markiert und zählen erst als erfasst, wenn sie geprüft sind (ändern oder bestätigen).</div><div style={{marginBottom:14}}><label style={$.lbl}>Anzahl Kopien</label><div style={{display:"flex",gap:4}}>{[1,2,3,4,5,10].map(n=><button key={n} style={{...$.btn,flex:1,...(dupQty===n?$.bP:$.bO)}} onClick={()=>setDupQty(n)}>{n}</button>)}</div></div><button style={{...$.btn,...$.bP,...$.bBl}} onClick={()=>{dupFen(rm.id,dupFenId,dupQty);setModal(null);}}>Duplizieren</button></div></div>}
   {ovl()}{Toast}</div>;}
 
   // MEASURE
@@ -2397,7 +2414,7 @@ function App(){
     const isV=p.modus==="verglasung";const label=isV?f.nr:`${f.nr} · Verglasung ${v.nr}`;const vf=vFs();
     const mess=profMess(p),msKeys=profMs(p),msTa=msKeys.includes(msT)?msT:msKeys[0];   // Messprofil: nur dessen Messart(en)
     const vfld=([k,d])=><FldInp key={v.id+":"+k} k={k} def={d} value={v.data?.[k]||""} source={v.sources?.[k]||""} onVal={val=>setFV(rm.id,f.id,v.id,k,val)} onSrc={sv=>setFS(rm.id,f.id,v.id,k,sv)} defaultVal={getDef(k,f,v)} showSrc={proj?.showSrc} kopie={!!(v.kopie&&v.kopie[k])}/>;
-    const kp=vgKopieKeys(v);
+    const kp=vgKopieKeys(v),kzu=fenKopieInfo(f).zu;
     let all=[];rm.fenster.forEach(x=>x.verglasungen.forEach(y=>all.push({f:x,v:y})));const idx=all.findIndex(x=>x.v.id===v.id);const tot=all.length;const msd=all.filter(x=>vgDone(p,x.f,x.v)).length;
     const go=i=>{setFen(all[i].f);setVg(all[i].v);setNumVal("");};
     const navTo=(i)=>guardNav(()=>go(i));
@@ -2474,8 +2491,8 @@ function App(){
       </div>;})()}
     {!isV&&!fenSkizze(f)&&(mess||isA("geometrie"))&&<div style={{...$.card,padding:"8px 10px",display:"flex",alignItems:"center",gap:8}}><span style={{flex:1,fontSize:12,color:C.tx2}}>Aufteilung: keine Skizze · {(f.verglasungen||[]).length} Verglasung{(f.verglasungen||[]).length===1?"":"en"}</span><button style={{...$.btn,...$.bO,...$.bS,padding:"6px 10px"}} onClick={()=>guardNav(()=>setFenEd({fId:f.id}))}>✎ Aufteilung</button></div>}
     {mess&&msCard()}
-    {!mess&&kp.length>0&&<div style={{...$.card,border:`1px solid ${C.warn}`,background:C.warnBg}}><div style={{fontSize:13,fontWeight:700,color:C.warn}}>Angaben übernommen – bitte prüfen</div>
-      <div style={{fontSize:12,color:C.tx2,margin:"4px 0 8px"}}>{kp.map(k=>FIELDS[k]?.label||k).join(", ")}: beim Anlegen von einer anderen Verglasung kopiert. Die Verglasung zählt erst als erfasst, wenn die Angaben geändert oder bestätigt sind.</div>
+    {!mess&&(kp.length>0||kzu)&&<div style={{...$.card,border:`1px solid ${C.warn}`,background:C.warnBg}}><div style={{fontSize:13,fontWeight:700,color:C.warn}}>Angaben übernommen – bitte prüfen</div>
+      <div style={{fontSize:12,color:C.tx2,margin:"4px 0 8px"}}>{[...kp.map(k=>FIELDS[k]?.label||k),...(kzu?["Zustand Rahmen (Fenster)"]:[])].join(", ")}: beim Anlegen oder Duplizieren kopiert. Die Verglasung zählt erst als erfasst, wenn die Angaben geändert oder bestätigt sind.</div>
       <button style={{...$.btn,...$.bO,...$.bS}} onClick={()=>vgBestaet(rm.id,f.id,v.id)}>✓ Stimmt so – bestätigen</button></div>}
     {isA("stempel")&&<div style={$.card}><div style={$.cardT}>Glasstempel{kp.includes("stempel")&&<span style={{color:C.warn,fontWeight:400,textTransform:"none",letterSpacing:0}}> (übernommen)</span>}</div><DInp key={v.id} style={{...$.inp,...$.inpS}} value={v.data?.stempel||""} onCommit={val=>setFV(rm.id,f.id,v.id,"stempel",val)} placeholder="Herstellerangaben"/><div style={{marginTop:6}}><Photos label="Stempel-Foto" photos={(v.photos||[]).filter(p=>p.isStempel)} onAdd={ph=>addPh(rm.id,f.id,v.id,{...ph,isStempel:true})} onDel={pid=>delPh(rm.id,f.id,v.id,pid)}/></div></div>}
     {secFs("aufbau").length>0&&<div style={$.card}><Sec title="Aufbau">{secFs("aufbau").map(vfld)}
