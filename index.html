@@ -312,8 +312,17 @@ function typFromFens(fs,ref,o){const t=typFromFen(ref,o);TYP_FIELDS.forEach(k=>{
 function nrMatch(nr,pat){const rx="^"+String(pat||"").trim().replace(/[.+^${}()|[\]\\]/g,"\\$&").replace(/\*/g,".*").replace(/\?/g,".")+"$";return new RegExp(rx,"i").test(String(nr||"").trim());}
 
 // ── Skizze führt: bei Fenstern mit Skizze gehört zu jedem Feld genau eine Verglasung (Nummern in Skizzen-Reihenfolge) ──
-// Neue Verglasung; Vorlage tpl liefert Glasangaben samt Quelle (keine Messwerte, Fotos, Bemerkung, «nicht messbar»)
-function vgNeu(tpl){return {id:uid(),nr:0,messungen:[],data:{...((tpl&&tpl.data)||{})},sources:{...((tpl&&tpl.sources)||{})},photos:[],notizen:""};}
+// Neue Verglasung; Vorlage tpl liefert Glasangaben samt Quelle (keine Messwerte, Fotos, Bemerkung, «nicht messbar»).
+// Die kopierten Angaben stehen in kopie{feld:1} = «übernommen, vor Ort noch nicht bestätigt»: Sie zählen nicht als erfasst
+// (vgErf, vgInhalt), bis sie geändert oder bestätigt werden (setDataVal, vgKopieWeg). Planungswerte (Quelle P) zählen ohnehin nicht.
+function vgNeu(tpl){const v={id:uid(),nr:0,messungen:[],data:{...((tpl&&tpl.data)||{})},sources:{...((tpl&&tpl.sources)||{})},photos:[],notizen:""};
+  const ks=Object.keys(v.data).filter(k=>v.data[k]!=null&&String(v.data[k]).trim()&&v.sources[k]!=="P");if(ks.length){v.kopie={};ks.forEach(k=>{v.kopie[k]=1;});}return v;}
+// Übernommene, noch nicht bestätigte Felder einer Verglasung (nur solche mit Wert)
+function vgKopieKeys(v){return Object.keys((v&&v.kopie)||{}).filter(k=>v.kopie[k]&&(v.data||{})[k]!=null&&String(v.data[k]).trim());}
+// Kennzeichnung «übernommen» entfernen (keys fehlt = alle); Rückgabe: Zahl der entfernten (verändert v)
+function vgKopieWeg(v,keys){if(!v||!v.kopie)return 0;let c=0;(keys||Object.keys(v.kopie)).forEach(k=>{if(v.kopie[k]){delete v.kopie[k];c++;}});if(!Object.keys(v.kopie).length)delete v.kopie;return c;}
+// Zählt eine Angabe als vor Ort erfasst? Nicht bei Planungswerten (Quelle P) und nicht bei übernommenen
+function datZaehlt(v,k){return ((v&&v.sources)||{})[k]!=="P"&&!(((v&&v.kopie)||{})[k]);}
 // Skizze vorhanden = mehrere Felder oder ein verknüpftes Feld (nicht bei «Nur Verglasungen»); sonst führt die Zahl der Verglasungen
 function fenSkizze(f){if(!f||f.isVg||!f.geometrie)return false;const l=geoLeaves(f.geometrie);return l.length>1||l.some(x=>x.node.vg);}
 // Felder und Verglasungen stimmen 1:1 überein (gleiche Reihenfolge, Nummern 1..n)
@@ -350,7 +359,7 @@ function geoVorbilder(p,fId){const rs=(p&&p.rooms)||[],own=rs.find(r=>(r.fenster
   [own,...rs.filter(r=>r!==own)].filter(Boolean).forEach(r=>(r.fenster||[]).forEach(f=>{if(f.id===fId||!fenSkizze(f))return;const geo=geoStructOf(f.geometrie),sig=JSON.stringify(geo);if(seen.has(sig))return;seen.add(sig);
     out.push({fId:f.id,label:(f.nr||"?")+(r===own?"":" · "+(r.raumnummer||r.raumId||"")),geo,n:geoCellCount(geo),eigen:r===own});}));return out;}
 // Inhalt einer Verglasung (für Rückfragen); Angaben mit Quelle P (Planungsdaten) zählen nicht
-function vgInhalt(v){if(!v)return "";const ms=(v.messungen||[]).length,ph=(v.photos||[]).length,dat=Object.entries(v.data||{}).some(([k,x])=>x!=null&&String(x).trim()&&(v.sources||{})[k]!=="P");
+function vgInhalt(v){if(!v)return "";const ms=(v.messungen||[]).length,ph=(v.photos||[]).length,dat=Object.entries(v.data||{}).some(([k,x])=>x!=null&&String(x).trim()&&datZaehlt(v,k));
   return [ms?`${ms} Messwert${ms===1?"":"e"}`:"",ph?`${ph} Foto${ph===1?"":"s"}`:"",(v.notizen||"").trim()?"Bemerkung":"",dat?"Angaben":"",v.msSkip&&Object.keys(v.msSkip).length?"nicht messbar":""].filter(Boolean).join(", ");}
 // Inhalt eines Raums, Fensters oder einer Verglasung für Lösch-Rückfragen
 function inhaltOf(o){if(!o)return "";const fs=o.fenster||null,vs=fs?fs.flatMap(f=>f.verglasungen||[]):o.verglasungen?o.verglasungen:[o];
@@ -784,8 +793,10 @@ function msMoveIn(f,fromId,toId,mId){const vs=(f&&f.verglasungen)||[],a=vs.find(
   const t=msTyp(m);if(b.msSkip&&b.msSkip[t]){delete b.msSkip[t];if(!Object.keys(b.msSkip).length)delete b.msSkip;}return true;}
 // Angaben (keys) einer Verglasung auf die übrigen des Fensters übertragen (leere Werte nicht, Quelle mit); Rückgabe: Zahl geänderter Verglasungen (verändert f)
 function vgCopyData(f,srcId,keys){const vs=(f&&f.verglasungen)||[],src=vs.find(v=>v.id===srcId);if(!src)return 0;let n=0;
+  vgKopieWeg(src,keys.filter(k=>(src.kopie||{})[k]));   // bewusst übertragen = bestätigt (Quelle und Ziele)
   vs.forEach(v=>{if(v===src)return;let ch=false;keys.forEach(k=>{const x=(src.data||{})[k],sv=(src.sources||{})[k]||"";if(x==null||!String(x).trim())return;
-    if(String((v.data||{})[k]??"")===String(x)&&((v.sources||{})[k]||"")===sv)return;setDataVal(v,k,x);if(!v.sources)v.sources={};if(sv)v.sources[k]=sv;else delete v.sources[k];ch=true;});if(ch)n++;});return n;}
+    if(String((v.data||{})[k]??"")===String(x)&&((v.sources||{})[k]||"")===sv){if(vgKopieWeg(v,[k]))ch=true;return;}
+    setDataVal(v,k,x);vgKopieWeg(v,[k]);if(!v.sources)v.sources={};if(sv)v.sources[k]=sv;else delete v.sources[k];ch=true;});if(ch)n++;});return n;}
 // Werte, die vgCopyData überschreiben würde: [{nr,k,alt,neu}]
 function vgCopyDiff(f,srcId,keys){const vs=(f&&f.verglasungen)||[],src=vs.find(v=>v.id===srcId),out=[];if(!src)return out;
   vs.forEach(v=>{if(v===src)return;keys.forEach(k=>{const x=(src.data||{})[k],y=(v.data||{})[k];if(x!=null&&String(x).trim()&&y!=null&&String(y).trim()&&String(y)!==String(x))out.push({nr:v.nr,k,alt:String(y),neu:String(x)});});});return out;}
@@ -795,11 +806,12 @@ function msStats(list){const w=list.map(m=>m.wert).filter(x=>typeof x==="number"
 // Foto oder Rahmenzustand am Fenster. Die Fenster-Daten zählen bewusst NICHT: sie sind oft aus Plänen vorbelegt (Fassade,
 // Bauart, Maße) und würden sonst alle Verglasungen des Fensters von Anfang an als erledigt zeigen. Ebenso zählen Angaben
 // an der Verglasung mit Quelle «P» (Planungsdaten, z.B. aus der Fensterliste vorbelegt) nicht.
-const vgErf=(f,v)=>(v?.messungen?.length>0)||((v?.photos||[]).length>0)||Object.entries(v?.data||{}).some(([k,x])=>x&&(""+x).trim()&&(v.sources||{})[k]!=="P")||((f?.photos||[]).length>0)||!!f?.zustandRahmen;
+const vgErf=(f,v)=>(v?.messungen?.length>0)||((v?.photos||[]).length>0)||Object.entries(v?.data||{}).some(([k,x])=>x&&(""+x).trim()&&datZaehlt(v,k))||((f?.photos||[]).length>0)||!!f?.zustandRahmen;
 // Feldwert setzen (mutiert t = Fenster/Verglasung). Ein geänderter Planungswert (Quelle «P») ist danach kein Planungswert
-// mehr – die Quelle P entfällt, der Wert zählt als vor Ort erfasst.
+// mehr – die Quelle P entfällt, der Wert zählt als vor Ort erfasst. Dasselbe gilt für übernommene Werte (kopie).
 function setDataVal(t,k,val){if(!t.data)t.data={};const old=t.data[k];t.data[k]=val;
-  if(t.sources&&t.sources[k]==="P"&&String(old==null?"":old)!==String(val==null?"":val))delete t.sources[k];}
+  if(String(old==null?"":old)===String(val==null?"":val))return;
+  if(t.sources&&t.sources[k]==="P")delete t.sources[k];vgKopieWeg(t,[k]);}
 // Fortschritt: im Messprofil «gemessen» (Wert oder «nicht messbar» für die Messart des Profils), sonst «dokumentiert»
 const vgDone=(p,f,v)=>profMess(p)?vgGemessen(p,v):vgErf(f,v);
 // Export-Spalten: aktive Felder plus alle Felder mit Daten oder Standardwert – ein Profilwechsel nimmt keine Werte aus dem Export
@@ -1017,10 +1029,10 @@ function DInp({value,onCommit,style,type,step,placeholder,multiline,rows}){
   return <input style={style} type={type||"text"} step={step} value={loc} onChange={e=>change(e.target.value)} onBlur={blur} placeholder={placeholder}/>;
 }
 function SrcPick({value:v,onChange:ch}){const cs={M:C.sM,H:C.sH,P:C.sP};return <div style={{display:"flex",gap:3}}>{DSRC.map(s=><div key={s} style={$.srcB(v===s,cs[s])} onClick={()=>ch(v===s?"":s)}>{s}</div>)}</div>;}
-function FldInp({k,def:d,value:v,source:s,onVal,onSrc,defaultVal,showSrc}){
+function FldInp({k,def:d,value:v,source:s,onVal,onSrc,defaultVal,showSrc,kopie}){
   const displayed=v||defaultVal||"";const isDefault=!v&&defaultVal;
   return <div style={{marginBottom:8}}>
-    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}><label style={$.lbl}>{d.label}{isDefault&&<span style={{color:C.tx3,fontWeight:400}}> (Standard)</span>}</label>{d.src&&showSrc&&<SrcPick value={s} onChange={onSrc}/>}</div>
+    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}><label style={$.lbl}>{d.label}{isDefault&&<span style={{color:C.tx3,fontWeight:400}}> (Standard)</span>}{kopie&&v&&<span style={{color:C.warn,fontWeight:400}}> (übernommen)</span>}</label>{d.src&&showSrc&&<SrcPick value={s} onChange={onSrc}/>}</div>
     {d.t==="select"?<select style={{...$.sel,...$.selS,color:isDefault?C.tx3:C.tx}} value={v||""} onChange={e=>onVal(e.target.value)}><option value="">{defaultVal?`Standard: ${defaultVal}`:"— Auswahl —"}</option>{d.o.map(o=><option key={o}>{o}</option>)}</select>
     :<DInp style={{...$.inp,...$.inpS,color:isDefault?C.tx3:C.tx}} type={d.t==="number"?"number":"text"} step={d.step||undefined} value={v||""} onCommit={onVal} placeholder={defaultVal||d.ph||""}/>}
     {d.hint&&<div style={{fontSize:10,color:C.tx3,marginTop:2}}>{d.hint}</div>}
@@ -1512,7 +1524,9 @@ function App(){
     await gcPhotos(d);setProjects(d);setLoading(false);if(warn)setSaveErr("Umstellung beim Start nicht gespeichert (Speicher voll?)");
   }catch(e){console.error(e);setBootErr(e&&e.message||String(e));}};
   // Schreibrecht holen (nur eine Instanz, siehe instanzSperre), dann laden. steal = von der anderen Instanz übernehmen.
-  const start=async steal=>{const ok=await instanzSperre(steal,()=>{_nurLesen=true;setFremd("weg");});if(!ok){setFremd("belegt");return;}setFremd("");await laden();};
+  const start=async steal=>{const weg=()=>{_nurLesen=true;setFremd("weg");};let ok=await instanzSperre(steal,weg);
+    for(let i=0;!ok&&!steal&&i<2;i++){await new Promise(r=>setTimeout(r,500));ok=await instanzSperre(false,weg);}   // beim Neuladen gibt die alte Seite die Sperre evtl. erst einen Moment später frei
+    if(!ok){setFremd("belegt");return;}setFremd("");await laden();};
   useEffect(()=>{start(false);try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}},[]);
   useEffect(()=>{if(view!=="settings"||!navigator.storage||!navigator.storage.estimate)return;
     Promise.all([navigator.storage.estimate(),navigator.storage.persisted?navigator.storage.persisted():Promise.resolve(null)]).then(([e,per])=>setStorInfo({used:e.usage||0,quota:e.quota||0,per})).catch(()=>{});},[view]);
@@ -1745,7 +1759,8 @@ function App(){
   const delMs=(rId,fId,vId,mId)=>{if(!mId)return;const phs=msPhotos(gV(gF(gR(projRef.current,rId),fId),vId),mId).map(x=>x.id);
     mut(p=>{const v=gV(gF(gR(p,rId),fId),vId);if(!v)return;v.messungen=(v.messungen||[]).filter(m=>m.id!==mId);if(phs.length)v.photos=(v.photos||[]).filter(x=>x.msId!==mId);});if(phs.length)phDel(phs);};
   const setFV=(rId,fId,vId,k,val)=>{mut(p=>{const t=vId?gV(gF(gR(p,rId),fId),vId):gF(gR(p,rId),fId);if(t)setDataVal(t,k,val);});};
-  const setFS=(rId,fId,vId,k,s)=>{mut(p=>{const t=vId?gV(gF(gR(p,rId),fId),vId):gF(gR(p,rId),fId);if(t){if(!t.sources)t.sources={};t.sources[k]=s;}});};
+  const setFS=(rId,fId,vId,k,s)=>{mut(p=>{const t=vId?gV(gF(gR(p,rId),fId),vId):gF(gR(p,rId),fId);if(t){if(!t.sources)t.sources={};t.sources[k]=s;vgKopieWeg(t,[k]);}});};
+  const vgBestaet=(rId,fId,vId)=>{mut(p=>{vgKopieWeg(gV(gF(gR(p,rId),fId),vId));});flash("Angaben bestätigt");};   // übernommene Angaben gelten als vor Ort geprüft
   const setZu=(rId,fId,v)=>{mut(p=>{const f=gF(gR(p,rId),fId);if(f)f.zustandRahmen=v;});};
   const setNotiz=(rId,fId,vId,txt)=>{mut(p=>{const t=vId?gV(gF(gR(p,rId),fId),vId):gF(gR(p,rId),fId);if(t)t.notizen=txt;});};   // Bemerkung an Fenster (vId leer) oder Verglasung
   const setGeo=(rId,fId,g)=>{mut(p=>{const f=gF(gR(p,rId),fId);if(f)f.geometrie=g;});};
@@ -2256,7 +2271,7 @@ function App(){
   // Fensterkarte (Raumansicht und Fensteransicht): Fotos, Abschnitte, Verglasungen, Kennwerte, Bemerkungen.
   // from = "room" | "fenster": aus der Fensteransicht geöffnete Messungen führen mit «← Fenster» zurück
   // Status einer Verglasung: Messprofil n. m. / ✓ / offen, sonst ✓ wenn erfasst
-  const vgBadge=(p,f,v)=>{const ok=<span style={{...$.badge,background:C.okBg,color:C.ok}}>✓</span>;if(!profMess(p))return vgErf(f,v)?ok:null;const sk=profMs(p).map(t=>msSkipOf(v,t)).find(Boolean);
+  const vgBadge=(p,f,v)=>{const ok=<span style={{...$.badge,background:C.okBg,color:C.ok}}>✓</span>;if(!profMess(p))return vgErf(f,v)?ok:vgKopieKeys(v).length?<span style={{...$.badge,background:C.warnBg,color:C.warn}} title="Angaben von einer anderen Verglasung übernommen – noch nicht bestätigt">prüfen</span>:null;const sk=profMs(p).map(t=>msSkipOf(v,t)).find(Boolean);
     return sk?<span style={{...$.badge,background:C.warnBg,color:C.warn}} title={sk.grund}>n. m.</span>:vgGemessen(p,v)?ok:<span style={{...$.badge,background:C.sf2,color:C.tx3}}>offen</span>;};
   const fenCard=(p,rm,f,from)=>{
     const openVg=v=>{setRoom(rm);setFen(f);setVg(v);setNumVal("");setMsFrom(from==="fenster"&&fenFrom!=="measure"?"fenster":"");setView("measure");};
@@ -2337,7 +2352,7 @@ function App(){
             {(v?.messungen?.length||0)>1&&<span style={{...$.badge,background:C.sf2,color:C.tx2}}>{v.messungen.length}×</span>}
           </div>
           <div style={{display:"flex",alignItems:"center",gap:4}}>
-            {vgErf(f,v)?<span style={{...$.badge,background:C.okBg,color:C.ok}}>✓</span>:<span style={{...$.badge,background:C.sf2,color:C.tx3}}>offen</span>}
+            {vgErf(f,v)?<span style={{...$.badge,background:C.okBg,color:C.ok}}>✓</span>:vgKopieKeys(v).length?<span style={{...$.badge,background:C.warnBg,color:C.warn}} title="Angaben übernommen – noch nicht bestätigt">prüfen</span>:<span style={{...$.badge,background:C.sf2,color:C.tx3}}>offen</span>}
             <button style={{background:"none",border:"none",color:C.err,cursor:"pointer",fontSize:14,padding:"2px 4px"}} onClick={e=>{e.stopPropagation();if(confirm(`${f.nr} löschen?`))delVg(rm.id,f.id,v?.id);}}>🗑</button>
             <span style={{color:C.tx3,cursor:"pointer"}} onClick={()=>{setRoom(rm);setFen(f);setVg(v);setNumVal("");setView("measure");}}>›</span>
           </div>
@@ -2381,7 +2396,8 @@ function App(){
     if(!rm||!f||!v){setView("room");return null;}
     const isV=p.modus==="verglasung";const label=isV?f.nr:`${f.nr} · Verglasung ${v.nr}`;const vf=vFs();
     const mess=profMess(p),msKeys=profMs(p),msTa=msKeys.includes(msT)?msT:msKeys[0];   // Messprofil: nur dessen Messart(en)
-    const vfld=([k,d])=><FldInp key={v.id+":"+k} k={k} def={d} value={v.data?.[k]||""} source={v.sources?.[k]||""} onVal={val=>setFV(rm.id,f.id,v.id,k,val)} onSrc={sv=>setFS(rm.id,f.id,v.id,k,sv)} defaultVal={getDef(k,f,v)} showSrc={proj?.showSrc}/>;
+    const vfld=([k,d])=><FldInp key={v.id+":"+k} k={k} def={d} value={v.data?.[k]||""} source={v.sources?.[k]||""} onVal={val=>setFV(rm.id,f.id,v.id,k,val)} onSrc={sv=>setFS(rm.id,f.id,v.id,k,sv)} defaultVal={getDef(k,f,v)} showSrc={proj?.showSrc} kopie={!!(v.kopie&&v.kopie[k])}/>;
+    const kp=vgKopieKeys(v);
     let all=[];rm.fenster.forEach(x=>x.verglasungen.forEach(y=>all.push({f:x,v:y})));const idx=all.findIndex(x=>x.v.id===v.id);const tot=all.length;const msd=all.filter(x=>vgDone(p,x.f,x.v)).length;
     const go=i=>{setFen(all[i].f);setVg(all[i].v);setNumVal("");};
     const navTo=(i)=>guardNav(()=>go(i));
@@ -2458,7 +2474,10 @@ function App(){
       </div>;})()}
     {!isV&&!fenSkizze(f)&&(mess||isA("geometrie"))&&<div style={{...$.card,padding:"8px 10px",display:"flex",alignItems:"center",gap:8}}><span style={{flex:1,fontSize:12,color:C.tx2}}>Aufteilung: keine Skizze · {(f.verglasungen||[]).length} Verglasung{(f.verglasungen||[]).length===1?"":"en"}</span><button style={{...$.btn,...$.bO,...$.bS,padding:"6px 10px"}} onClick={()=>guardNav(()=>setFenEd({fId:f.id}))}>✎ Aufteilung</button></div>}
     {mess&&msCard()}
-    {isA("stempel")&&<div style={$.card}><div style={$.cardT}>Glasstempel</div><DInp key={v.id} style={{...$.inp,...$.inpS}} value={v.data?.stempel||""} onCommit={val=>setFV(rm.id,f.id,v.id,"stempel",val)} placeholder="Herstellerangaben"/><div style={{marginTop:6}}><Photos label="Stempel-Foto" photos={(v.photos||[]).filter(p=>p.isStempel)} onAdd={ph=>addPh(rm.id,f.id,v.id,{...ph,isStempel:true})} onDel={pid=>delPh(rm.id,f.id,v.id,pid)}/></div></div>}
+    {!mess&&kp.length>0&&<div style={{...$.card,border:`1px solid ${C.warn}`,background:C.warnBg}}><div style={{fontSize:13,fontWeight:700,color:C.warn}}>Angaben übernommen – bitte prüfen</div>
+      <div style={{fontSize:12,color:C.tx2,margin:"4px 0 8px"}}>{kp.map(k=>FIELDS[k]?.label||k).join(", ")}: beim Anlegen von einer anderen Verglasung kopiert. Die Verglasung zählt erst als erfasst, wenn die Angaben geändert oder bestätigt sind.</div>
+      <button style={{...$.btn,...$.bO,...$.bS}} onClick={()=>vgBestaet(rm.id,f.id,v.id)}>✓ Stimmt so – bestätigen</button></div>}
+    {isA("stempel")&&<div style={$.card}><div style={$.cardT}>Glasstempel{kp.includes("stempel")&&<span style={{color:C.warn,fontWeight:400,textTransform:"none",letterSpacing:0}}> (übernommen)</span>}</div><DInp key={v.id} style={{...$.inp,...$.inpS}} value={v.data?.stempel||""} onCommit={val=>setFV(rm.id,f.id,v.id,"stempel",val)} placeholder="Herstellerangaben"/><div style={{marginTop:6}}><Photos label="Stempel-Foto" photos={(v.photos||[]).filter(p=>p.isStempel)} onAdd={ph=>addPh(rm.id,f.id,v.id,{...ph,isStempel:true})} onDel={pid=>delPh(rm.id,f.id,v.id,pid)}/></div></div>}
     {secFs("aufbau").length>0&&<div style={$.card}><Sec title="Aufbau">{secFs("aufbau").map(vfld)}
       {!isV&&(f.verglasungen||[]).length>1&&secFs("aufbau").some(([k])=>String(v.data?.[k]??"").trim())&&<button style={{...$.btn,...$.bO,...$.bS,marginTop:4}} onClick={()=>{const keys=secFs("aufbau").map(([k])=>k),d=vgCopyDiff(f,v.id,keys),n=f.verglasungen.length-1;
         if(!confirm(`Aufbau-Angaben von V${v.nr} auf die ${n} übrigen Verglasung${n===1?"":"en"} von ${f.nr} übertragen?`+(d.length?` Überschreibt: ${d.slice(0,6).map(x=>`V${x.nr} ${FIELDS[x.k]?.label||x.k}: ${x.alt} → ${x.neu}`).join("; ")}${d.length>6?" …":""}`:"")))return;
