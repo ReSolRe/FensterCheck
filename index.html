@@ -70,7 +70,7 @@ const DSRC_L={M:"Messwert",H:"Herstellerang.",P:"Planungsdaten"};
 const FEN_AB={"Dreh":"D","Kipp":"K","Dreh-Kipp":"DK","Fest":"F","Schiebe":"S","Klapp":"Kl","Sonstig":"?"};
 const RM_POS=[["oben","Oben"],["unten","Unten"],["links","Links"],["rechts","Rechts"],["mittelV","Mittelsteg vertikal"],["mittelH","Mittelsteg horizontal"]];
 const ROW_ROLES=["Hauptfenster","Oberlicht","Brüstung","Seitenteil","Zwischenfeld"];
-const APP_VERSION="v21 · Oktober 2026";
+const APP_VERSION="v21.1 · Dezember 2026";
 const APP_REPO="https://github.com/ReSolRe/FensterCheck";
 
 // Editierbare thermische Standardwerte (global + Projekt-Override)
@@ -106,7 +106,7 @@ function resolveDef(k,fen,vg,p){
 const BAND_L={"":"","L":"Links","R":"Rechts","O":"Oben","U":"Unten"};
 const GEO_BANDS={"Dreh":["L","R"],"Dreh-Kipp":["L","R"],"Kipp":["O","U"],"Klapp":["O","U"]};
 const GEO_BAND_DEF={"Kipp":"U","Klapp":"O"};
-const GEO_MAX_DEPTH=5,GEO_ASPECT_DEF=1.2,GEO_GAP={pfosten:6,stulp:2,riegel:6}; // Trennelemente in viewBox-Einheiten (größere Seite = 300)
+const GEO_MAX_DEPTH=5,GEO_ASPECT_DEF=1.2,GEO_GAP={pfosten:6,stulp:2,riegel:6}; // Trennelemente in viewBox-Einheiten (grössere Seite = 300)
 const geoBandFor=(art,band)=>{const ok=GEO_BANDS[art]||[];return ok.includes(band)?band:(GEO_BAND_DEF[art]||"");};
 const geoLeaf=p=>({art:"",band:"",vg:"",role:"",...(p||{})});
 const geoIsLeaf=n=>!Array.isArray(n.kids);
@@ -207,7 +207,7 @@ const GEO_TEMPLATES=[
   {id:"dk2ob",name:"2-flg + Oberl. + Brüst.",make:()=>({tree:_H([_Lf("Kipp","U","Oberlicht"),_V([_Lf("Dreh","L"),_Lf("Dreh-Kipp","R")],[1,1],"stulp"),_Lf("Fest","","Brüstung")],[1,3,1])})},
   {id:"leer",name:"Leer (1 Feld)",make:()=>newGeo()},
 ];
-// ── Fenstertypen (p.typen): Aufteilung (Felder mit Schlüssel k), Konstruktionsangaben, Rahmenmaße, Referenzfoto, Unterlagen.
+// ── Fenstertypen (p.typen): Aufteilung (Felder mit Schlüssel k), Konstruktionsangaben, Rahmenmasse, Referenzfoto, Unterlagen.
 // Die Werte werden in die Fenster kopiert (f.typ = Typ-ID); Abweichungen ergeben sich aus dem Vergleich Fenster ↔ Typ ──
 const TYP_FIELDS=["fensterBauart","rahmenMaterial","baujahr","fensterBreite","fensterHoehe","rahmenProfiltiefe","ufWert","uwWert","beschlagTyp","dichtungAnzahl","dichtungMaterial"];
 const typOf=(p,f)=>(f&&f.typ&&((p&&p.typen)||[]).find(t=>t.id===f.typ))||null;
@@ -234,7 +234,7 @@ const typFenster=(p,typId)=>{const out=[];((p&&p.rooms)||[]).forEach(r=>(r.fenst
 // Abweichungen eines Fensters vom Typ (ausgefüllt und anders; leere Felder erben und zählen nicht)
 function typDiff(f,t){if(!f||!t)return [];const out=[];
   TYP_FIELDS.forEach(k=>{const v=_sv((f.data||{})[k]),x=_sv((t.data||{})[k]);if(v&&x&&v!==x)out.push({k,label:FIELDS[k].label,fen:v,typ:x});});
-  RM_KEYS.forEach(k=>{const v=rmGet(f.rahmenmasse,k),x=rmGet(t.rahmenmasse,k);if(v&&x&&v!==x)out.push({k:"rm."+k,label:"Rahmenmaß "+k,fen:v,typ:x});});
+  RM_KEYS.forEach(k=>{const v=rmGet(f.rahmenmasse,k),x=rmGet(t.rahmenmasse,k);if(v&&x&&v!==x)out.push({k:"rm."+k,label:"Rahmenmass "+k,fen:v,typ:x});});
   const fg=f.geometrie||newGeo();if(geoShape(fg)!==geoShape(t.geometrie))out.push({k:"geo",label:"Skizze",fen:"",typ:""});else if(geoShape(fg,true)!==geoShape(t.geometrie,true))out.push({k:"w",label:"Anteile",fen:"",typ:""});
   return out;}
 const typDiffText=(f,t)=>typDiff(f,t).map(d=>d.label).join(", ");
@@ -283,7 +283,7 @@ function typAssign(f,t,o){o=o||{};f.typ=t.id;const set=[];
   if(!fenSkizze(f)&&tk.length===1&&(f.verglasungen||[]).length>1){f.geometrie=geoStripVg(t.geometrie);return {removed:[],created:0,geo:"typ"};}   // ohne Skizze führt die Zahl der Verglasungen
   const res=geoSyncVg(geoStripVg(t.geometrie),f.verglasungen,{tpl:(f.verglasungen||[])[0]});f.geometrie=res.geo;f.verglasungen=JSON.parse(JSON.stringify(res.verglasungen));
   return {removed:res.removed,created:res.created,geo:"typ"};}
-// Neuer Typ aus einem Fenster (Aufbau ohne Verknüpfungen, Konstruktionsangaben samt Quelle, Rahmenmaße)
+// Neuer Typ aus einem Fenster (Aufbau ohne Verknüpfungen, Konstruktionsangaben samt Quelle, Rahmenmasse)
 function typFromFen(f,o){o=o||{};const data={},sources={};TYP_FIELDS.forEach(k=>{const v=_sv((f.data||{})[k]);if(v){data[k]=v;if((f.sources||{})[k])sources[k]=f.sources[k];}});
   return typNorm({kurz:o.kurz||"",name:o.name||"",geometrie:f.geometrie||newGeo(),data,sources,rahmenmasse:f.rahmenmasse||{}});}
 function nextTypKurz(p){let mx=0;((p&&p.typen)||[]).forEach(t=>{const m=/^T(\d+)$/i.exec(_sv(t.kurz));if(m)mx=Math.max(mx,+m[1]);});return "T"+String(mx+1).padStart(2,"0");}
@@ -308,7 +308,7 @@ function typSuggest(p){const g={};((p&&p.rooms)||[]).forEach(r=>(r.fenster||[]).
 // Typ aus mehreren Fenstern: Aufbau vom Vorbild, Angaben nur, wenn bei allen gleich
 function typFromFens(fs,ref,o){const t=typFromFen(ref,o);TYP_FIELDS.forEach(k=>{const vs=new Set(fs.map(f=>_sv((f.data||{})[k])));if(vs.size!==1||!t.data[k]){delete t.data[k];delete t.sources[k];}});
   RM_KEYS.forEach(k=>{const vs=new Set(fs.map(f=>rmGet(f.rahmenmasse,k)));if(vs.size!==1)rmSet(t,k,"");});return t;}
-// Nummernmuster mit * und ? (Groß-/Kleinschreibung egal)
+// Nummernmuster mit * und ? (Gross-/Kleinschreibung egal)
 function nrMatch(nr,pat){const rx="^"+String(pat||"").trim().replace(/[.+^${}()|[\]\\]/g,"\\$&").replace(/\*/g,".*").replace(/\?/g,".")+"$";return new RegExp(rx,"i").test(String(nr||"").trim());}
 
 // ── Skizze führt: bei Fenstern mit Skizze gehört zu jedem Feld genau eine Verglasung (Nummern in Skizzen-Reihenfolge) ──
@@ -420,7 +420,7 @@ const FIELDS={
   randverbundTyp:{label:"Randverbund-Typ",g:"v",t:"select",o:RV_TYPES,sec:"aufbau"},
   randverbundZustand:{label:"Zustand Randverbund",g:"v",t:"select",o:RV_ZUST,sec:"aufbau"},
   glasDichtung:{label:"Verglasungsdichtung innen",g:"v",t:"select",o:VG_DICHT,sec:"aufbau"},
-  glasDichtungAussen:{label:"Verglasungsdichtung außen",g:"v",t:"select",o:VG_DICHT,sec:"aufbau"},
+  glasDichtungAussen:{label:"Verglasungsdichtung aussen",g:"v",t:"select",o:VG_DICHT,sec:"aufbau"},
   glasBreite:{label:"Glasbreite [mm]",g:"v",t:"number",src:true,sec:"aufbau"},
   glasHoehe:{label:"Glashöhe [mm]",g:"v",t:"number",src:true,sec:"aufbau"},
   glasBaujahr:{label:"Baujahr Verglasung",g:"v",t:"number",src:true,sec:"aufbau"},
@@ -429,7 +429,7 @@ const FIELDS={
   gWert:{label:"g-Wert",g:"v",t:"number",step:"0.01",src:true,sec:"vkenn"},
   psiWert:{label:"ψ-Wert Randverbund [W/mK]",g:"v",t:"number",step:"0.001",src:true,sec:"vkenn"},
 };
-// Abschnitte der Eingabemasken (Reihenfolge = Anzeige = Einrichtung = Export-Spalten); collapsed = standardmäßig eingeklappt
+// Abschnitte der Eingabemasken (Reihenfolge = Anzeige = Einrichtung = Export-Spalten); collapsed = standardmässig eingeklappt
 const SECTIONS=[
   {id:"lage",g:"f",title:"Lage & Aufbau"},{id:"rahmen",g:"f",title:"Rahmen"},{id:"funktion",g:"f",title:"Funktion & Zustand"},{id:"fkenn",g:"f",title:"Kennwerte",collapsed:true},
   {id:"stempel",g:"v",title:"Glasstempel"},{id:"aufbau",g:"v",title:"Aufbau"},{id:"vkenn",g:"v",title:"Kennwerte",collapsed:true},
@@ -438,7 +438,7 @@ const secFields=id=>Object.entries(FIELDS).filter(([,d])=>d.sec===id);
 
 // Erfassungsprofile = Voreinstellung für eine Begehung. Beim Wählen setzt ein Profil die aktiven Felder, den Modus
 // «Zustand Rahmen» und die Datenquelle (M/H/P) – danach frei anpassbar, vorhandene Daten bleiben unberührt.
-// Messprofile (ms) wirken zusätzlich laufend: nur ihre Messart, Messkarte offen und oben, kompakte Raumansicht, Fortschritt «gemessen».
+// Messprofile (ms) wirken zusätzlich laufend: nur ihre Messart, Messkarte offen und oben, kompakte Raumansicht, Fortschritt «erledigt» (gemessen oder «nicht messbar»).
 const PROFILES={
   kurz:{name:"Kurzaufnahme",grp:"Aufnahme",desc:"Zustand + Fotos",zustand:"Einfach",src:false,
     fields:["fassade","fensterBauart","rahmenMaterial","baujahr","zustandRahmen","stempel","verglasungsTyp"]},
@@ -467,7 +467,7 @@ function openDB(){if(_dbP)return _dbP;_dbP=new Promise((res,rej)=>{const r=index
   r.onupgradeneeded=e=>{const db=e.target.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE,{keyPath:"id"});if(!db.objectStoreNames.contains(PSTORE))db.createObjectStore(PSTORE,{keyPath:"id"});};
   r.onsuccess=()=>{const db=r.result;db.onversionchange=()=>{db.close();_dbP=null;};db.onclose=()=>{_dbP=null;};res(db);};
   r.onerror=()=>{_dbP=null;rej(r.error);};
-  r.onblocked=()=>alert("FensterCheck ist noch in einem anderen Tab/Fenster geöffnet. Bitte dort schließen und hier neu laden.");});return _dbP;}
+  r.onblocked=()=>alert("FensterCheck ist noch in einem anderen Tab/Fenster geöffnet. Bitte dort schliessen und hier neu laden.");});return _dbP;}
 // Nur eine Instanz (Tab, installierte App) darf schreiben: jede hält das ganze Projekt im Speicher und schreibt es bei jeder Änderung komplett –
 // eine zweite, ältere Instanz würde die Arbeit der ersten überschreiben. Web Locks; ohne Unterstützung (alte Browser) bleibt es ohne Schutz.
 // steal = Schreibrecht übernehmen; die bisherige Instanz erfährt es über onWeg und schreibt danach nicht mehr (_nurLesen). Liefert true, wenn diese Instanz schreiben darf.
@@ -666,7 +666,7 @@ function nextFenNr(r,prefix,pad){let mx=0,w=pad||0;((r&&r.fenster)||[]).forEach(
 function floorCode(g){g=String(g||"");if(g==="EG")return "00";if(g==="DG")return "DG";let m=g.match(/^OG(\d+)$/);if(m)return String(+m[1]).padStart(2,"0");m=g.match(/^UG(\d+)$/);return m?"U"+(+m[1]):g;}
 function suggestRaumNr(p,geschoss){const pre="R"+floorCode(geschoss)+".";let mx=0;((p&&p.rooms)||[]).forEach(r=>{const s=String(r.raumnummer||""),rest=s.slice(pre.length);if(s.startsWith(pre)&&/^\d+$/.test(rest))mx=Math.max(mx,+rest);});return pre+String(mx+1).padStart(2,"0");}
 const fenNrKey=nr=>String(nr||"").trim().toLowerCase();
-// Fensternummern gelten projektweit – außer dieselbe Nummer steht in mehreren Räumen (Nummerierung je Raum, z.B. F1 in jedem Raum).
+// Fensternummern gelten projektweit – ausser dieselbe Nummer steht in mehreren Räumen (Nummerierung je Raum, z.B. F1 in jedem Raum).
 // ohneId: das geprüfte Fenster zählt dabei nicht mit – sonst machte gerade seine doppelte Nummer die Prüfung stumm
 function fenNrScope(p,ohneId){const seen={};for(const r of (p&&p.rooms)||[])for(const f of r.fenster||[]){if(f.isVg||(ohneId&&f.id===ohneId))continue;const k=fenNrKey(f.nr);if(!k)continue;if(seen[k]&&seen[k]!==r.id)return "raum";seen[k]=r.id;}return "projekt";}
 function fenNrDup(p,nr,fId,rId){const k=fenNrKey(nr),sc=fenNrScope(p,fId),out=[];if(!k)return out;for(const r of (p&&p.rooms)||[]){if(sc==="raum"&&r.id!==rId)continue;for(const f of r.fenster||[])if(f.id!==fId&&!f.isVg&&fenNrKey(f.nr)===k)out.push({r,f});}return out;}
@@ -798,6 +798,8 @@ const profMess=p=>!!(profOf(p)&&profOf(p).ms);
 const NM_GRUENDE=["nicht zugänglich","kein Isolierglas","Gerät misst nicht","Sonstiges"];
 const msSkipOf=(v,t)=>(v&&v.msSkip&&v.msSkip[t])||null;
 const vgGemessen=(p,v)=>profMs(p).some(t=>msOf(v,t).length>0||!!msSkipOf(v,t));
+// «nicht messbar» in der Messart des Messprofils (zählt als erledigt, wird im Raum eigens ausgewiesen)
+const vgNm=(p,v)=>profMess(p)&&profMs(p).some(t=>!!msSkipOf(v,t));
 // «Speichern & weiter»: nächster nicht erledigter Eintrag nach Index i (mit Umlauf), sonst -1
 function nextOpen(list,i,done){for(let k=1;k<list.length;k++){const j=(i+k)%list.length;if(!done(list[j]))return j;}return -1;}
 // Messwert samt Messfotos zu einer anderen Verglasung desselben Fensters verschieben; «nicht messbar» dieser Messart am Ziel entfällt (verändert f)
@@ -818,7 +820,7 @@ function msStats(list){const w=list.map(m=>m.wert).filter(x=>typeof x==="number"
   return {n:w.length,avg:r(w.reduce((a,b)=>a+b,0)/w.length),min:s[0],max:s[s.length-1],med:r(s.length%2?s[(s.length-1)/2]:(s[s.length/2-1]+s[s.length/2])/2)};}
 // Eine Verglasung gilt als "erfasst", wenn an ihr vor Ort gearbeitet wurde – Messung, Foto oder Daten an der Verglasung,
 // Foto oder Rahmenzustand am Fenster. Die Fenster-Daten zählen bewusst NICHT: sie sind oft aus Plänen vorbelegt (Fassade,
-// Bauart, Maße) und würden sonst alle Verglasungen des Fensters von Anfang an als erledigt zeigen. Ebenso zählen Angaben
+// Bauart, Masse) und würden sonst alle Verglasungen des Fensters von Anfang an als erledigt zeigen. Ebenso zählen Angaben
 // an der Verglasung mit Quelle «P» (Planungsdaten, z.B. aus der Fensterliste vorbelegt) nicht.
 const vgErf=(f,v)=>(v?.messungen?.length>0)||((v?.photos||[]).length>0)||Object.entries(v?.data||{}).some(([k,x])=>x&&(""+x).trim()&&datZaehlt(v,k))||((f?.photos||[]).length>0)||(!!f?.zustandRahmen&&!f?.kopie?.zustandRahmen);
 // Feldwert setzen (mutiert t = Fenster/Verglasung). Ein geänderter Planungswert (Quelle «P») ist danach kein Planungswert
@@ -861,14 +863,14 @@ function buildExport(p){
   // Defaults
   if(p.defaults&&Object.keys(p.defaults).length>0){ov.push([],["Standardwerte"]);Object.entries(p.defaults).forEach(([k,v])=>{if(v&&FIELDS[k])ov.push([FIELDS[k].label,v]);});}
 
-  // Gemeinsame Daten-Spalten (Verglasung, Fenster, Zustand, Geometrie, Maße, Notizen)
+  // Gemeinsame Daten-Spalten (Verglasung, Fenster, Zustand, Geometrie, Masse, Notizen)
   const zOn=(p.zustandModus&&p.zustandModus!=="Keine")||(p.rooms||[]).some(r=>(r.fenster||[]).some(f=>f.zustandRahmen));
   const fHead=[];
   vf.forEach(([k,d])=>{fHead.push(d.label);if(d.src&&p.showSrc)fHead.push(d.label+" [Quelle]");});
   ff.forEach(([k,d])=>{fHead.push(d.label);if(d.src&&p.showSrc)fHead.push(d.label+" [Quelle]");});
   if(zOn)fHead.push("Zustand Rahmen");
   if(geoOn)fHead.push("Geometrie","Felder","Flügel beweglich");
-  if(masseOn)fHead.push("Rahmenmaße i/a [mm]");
+  if(masseOn)fHead.push("Rahmenmasse i/a [mm]");
   fHead.push("Bemerkung Fenster","Bemerkung Verglasung");
   const typOn=(p.typen||[]).length>0;if(typOn)fHead.push("Fenstertyp","Abweichung vom Typ");
   const fCells=(fen,vg)=>{const row=[];
@@ -912,7 +914,7 @@ function buildExport(p){
   const fr=[["Nr","Ebene","Gebäudeteil","Geschoss","Raumnummer","Fenster","Verglasung","Typ","Messwert","Zeitstempel","Datei im ZIP"]];
   pes.forEach(e=>fr.push([e.n,e.ebene,e.room.trakt||"",e.room.geschoss||"",e.room.raumnummer||"",e.fen?e.fen.nr:"",e.vg?e.vg.nr:"",e.typ,e.wert||"",e.ph.zeit||"","fotos/"+e.name]));
   // Blatt "Fenstertypen"
-  const tr=[["Kürzel","Bezeichnung","Fenster","davon abweichend","Geometrie","Felder","Flügel beweglich",...TYP_FIELDS.map(k=>FIELDS[k].label),"Rahmenmaße i/a [mm]","Unterlagen","Referenzfoto","Fenster-Nr.","Bemerkung"]];
+  const tr=[["Kürzel","Bezeichnung","Fenster","davon abweichend","Geometrie","Felder","Flügel beweglich",...TYP_FIELDS.map(k=>FIELDS[k].label),"Rahmenmasse i/a [mm]","Unterlagen","Referenzfoto","Fenster-Nr.","Bemerkung"]];
   (p.typen||[]).forEach(t=>{const fs=typFenster(p,t.id),g=t.geometrie;tr.push([t.kurz||"",t.name||"",fs.length,fs.filter(x=>typDiff(x.f,t).length).length,geoSummary(g),geoCellCount(g),geoMovableCount(g),
     ...TYP_FIELDS.map(k=>(t.data||{})[k]||""),masseSummary(t.rahmenmasse),(t.docIds||[]).map(id=>{const d=(p.docs||[]).find(x=>x.id===id);return d?docTitle(d):"";}).filter(Boolean).join("; "),
     pes.filter(e=>e.ebene==="Fenstertyp"&&(t.photos||[]).some(ph=>ph.id===e.ph.id)).map(e=>"fotos/"+e.name).join(", "),fs.map(x=>x.f.nr).join(", "),t.notizen||""]);});
@@ -982,6 +984,8 @@ async function syncRunter(ad,id,io){const {rev,daten}=await ad.projektLesen(id);
     const blob=await ad.bildLesen(id,n.bild),oblob=n.orig&&da.has(n.orig)?await ad.bildLesen(id,n.orig):null;await io.bildSpeichern(bid,{blob,oblob});bilder++;if(io.schritt)io.schritt(bilder);}
   await io.projekt(daten);return {rev,zeit:daten.geaendert,bilder,fehlt};}
 
+// Eingabe aus dem Eingabe-Dialog: getrimmt, leer = keine Eingabe
+const askWert=w=>String(w==null?"":w).trim();
 // Theme
 const C={bg:"#0b0f14",sf:"#141b24",sf2:"#1c2636",bd:"#2a3648",ac:"#4da3ff",acBg:"rgba(77,163,255,0.12)",
   ok:"#34d399",okBg:"rgba(52,211,153,0.12)",warn:"#fbbf24",warnBg:"rgba(251,191,36,0.12)",
@@ -1067,7 +1071,7 @@ function Thumb({ph,onClick}){
     return()=>{alive=false;};},[ph.id,ph.data]);
   return <div onClick={onClick} style={{...$.phT,cursor:"pointer",background:C.sf2,overflow:"hidden"}}>{u&&<img src={u} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>}{!u&&miss&&<div style={{fontSize:9,lineHeight:1.2,color:C.warn,padding:3,textAlign:"center"}}>Original fehlt</div>}</div>;
 }
-// Vollbild-Betrachter: Tippen = Originalgröße (verschiebbar), Wischen/Pfeile = blättern
+// Vollbild-Betrachter: Tippen = Originalgrösse (verschiebbar), Wischen/Pfeile = blättern
 function PhotoViewer({photos,start,title,onClose,onDel}){
   const[i,setI]=useState(start||0);const[zoom,setZoom]=useState(false);
   const[url,setUrl]=useState(()=>{const q=photos[start||0];return q?(q.data||thumbCache.get(q.id)||null):null;});const[ourl,setOurl]=useState(null);const[miss,setMiss]=useState(false);
@@ -1098,11 +1102,11 @@ function PhotoViewer({photos,start,title,onClose,onDel}){
       {!zoom&&n>1&&<button style={{...vb,position:"absolute",left:8,top:"50%",transform:"translateY(-50%)",fontSize:22,padding:"10px 14px"}} onClick={()=>go(-1)}>‹</button>}
       {!zoom&&n>1&&<button style={{...vb,position:"absolute",right:8,top:"50%",transform:"translateY(-50%)",fontSize:22,padding:"10px 14px"}} onClick={()=>go(1)}>›</button>}
     </div>
-    <div style={{textAlign:"center",fontSize:11,opacity:0.6,padding:"8px 0",paddingBottom:"max(8px, env(safe-area-inset-bottom))"}}>{zoom?"Ziehen zum Verschieben · Tippen zum Verkleinern":"Tippen = Originalgröße"+(n>1?" · Wischen zum Blättern":"")}</div>
+    <div style={{textAlign:"center",fontSize:11,opacity:0.6,padding:"8px 0",paddingBottom:"max(8px, env(safe-area-inset-bottom))"}}>{zoom?"Ziehen zum Verschieben · Tippen zum Verkleinern":"Tippen = Originalgrösse"+(n>1?" · Wischen zum Blättern":"")}</div>
   </div>,document.body);
 }
 // Kamera-/Galerie-Knöpfe mit versteckten Datei-Eingaben; verkleinert, speichert und meldet jedes Foto einzeln über onAdd.
-// Nacheinander verarbeiten: Kamerafotos sind im Speicher groß (12 MP ≈ 48 MB entpackt)
+// Nacheinander verarbeiten: Kamerafotos sind im Speicher gross (12 MP ≈ 48 MB entpackt)
 function PhotoBtn({onAdd,gallery,small,store}){const camRef=useRef(),galRef=useRef();const[busy,setBusy]=useState(0);
   const h=async e=>{const files=[...(e.target.files||[])];e.target.value="";if(!files.length)return;setBusy(files.length);let fail=0,meld="";
     for(const f of files){try{onAdd(await (store||storeNewPhoto)(f));}catch(err){console.error(err);if(err&&err.fuerNutzer)meld=err.message;else fail++;}setBusy(b=>Math.max(0,b-1));}
@@ -1212,7 +1216,7 @@ function DocImport({file,herkunft,tl,onSave,onClose}){
           <button style={hb} onClick={()=>{const r=(rot+90)%360;setRot(r);preview(r);}} disabled={!!busy}>↻ 90°</button>
           <button style={hb} onClick={()=>setCrop(null)}>Ganze Seite</button>
           {isPdf&&nPages>1&&<button style={hb} onClick={()=>setSt("seiten")}>Andere Seite</button>}
-          <span style={{fontSize:11,color:C.tx2,flex:"1 1 200px"}}>Rechteck aufziehen = nur diesen Bereich übernehmen (empfohlen bei großen Plänen – Schrift bleibt lesbar).</span>
+          <span style={{fontSize:11,color:C.tx2,flex:"1 1 200px"}}>Rechteck aufziehen = nur diesen Bereich übernehmen (empfohlen bei grossen Plänen – Schrift bleibt lesbar).</span>
         </div>
         <div style={{textAlign:"center"}}><div ref={box} style={{position:"relative",display:"inline-block",lineHeight:0,touchAction:"none",cursor:"crosshair",overflow:"hidden",userSelect:"none"}} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <img src={prev.url} alt="" draggable={false} style={{display:"block",maxWidth:"100%",maxHeight:"70vh",background:"#fff"}}/>
@@ -1228,7 +1232,7 @@ function DocImport({file,herkunft,tl,onSave,onClose}){
     </div></div>,document.body);
 }
 // Plan-Anzeige: ein Finger/Maus verschiebt (bzw. zieht im Modus «rechteck» ein Rechteck auf), zwei Finger zoomen, Mausrad zoomt,
-// Doppeltipp zoomt 2.5×. Marker haben konstante Bildschirmgröße und Beschriftung aus den Daten; Treffer werden selbst berechnet.
+// Doppeltipp zoomt 2.5×. Marker haben konstante Bildschirmgrösse und Beschriftung aus den Daten; Treffer werden selbst berechnet.
 function PlanView({doc,markers,mode,onTapMarker,onTapEmpty,onRect,focus}){
   const wrap=useRef(null),ptrs=useRef(new Map()),gest=useRef(null),lastTap=useRef(null);const tf=useRef(null);
   const[url,setUrl]=useState(null);const[miss,setMiss]=useState(false);const[,force]=useState(0);const redraw=()=>force(n=>n+1);const[draft,setDraft]=useState(null);
@@ -1240,7 +1244,7 @@ function PlanView({doc,markers,mode,onTapMarker,onTapEmpty,onRect,focus}){
   const reset=()=>{const el=wrap.current;if(!el)return;const f=fit();let s=f,x=(el.clientWidth-W*f)/2,y=(el.clientHeight-H*f)/2;
     if(focus){s=Math.min(Math.max(f*3,0.35),1.2);x=el.clientWidth/2-focus.x*W*s;y=el.clientHeight/2-focus.y*H*s;}tf.current={s,x,y};redraw();};
   useEffect(()=>{reset();const el=wrap.current;if(!el||typeof ResizeObserver==="undefined")return;let w0=el.clientWidth,h0=el.clientHeight;
-    const ro=new ResizeObserver(()=>{if(!w0||!h0){w0=el.clientWidth;h0=el.clientHeight;reset();return;}const t=tf.current;if(!t)return;   // Größe ändert sich (Leiste, Drehen): Mitte halten
+    const ro=new ResizeObserver(()=>{if(!w0||!h0){w0=el.clientWidth;h0=el.clientHeight;reset();return;}const t=tf.current;if(!t)return;   // Grösse ändert sich (Leiste, Drehen): Mitte halten
       const dx=(el.clientWidth-w0)/2,dy=(el.clientHeight-h0)/2;w0=el.clientWidth;h0=el.clientHeight;tf.current={...t,x:t.x+dx,y:t.y+dy};redraw();});ro.observe(el);return()=>ro.disconnect();},[doc.id,focus&&focus.x,focus&&focus.y]);
   const clampS=s=>{const f=fit();return Math.min(Math.max(s,f*0.5),Math.max(3,f*6));};
   const zoomAt=(cx,cy,k)=>{const t=tf.current;if(!t)return;const s=clampS(t.s*k),r=s/t.s;tf.current={s,x:cx-(cx-t.x)*r,y:cy-(cy-t.y)*r};redraw();};
@@ -1341,6 +1345,8 @@ function openingSymbol(cell,x,y,w,h,key,mini){
   return els;
 }
 // Wiederverwendbare Fensterzeichnung: Editor (interaktiv über sel/onSel), Vorlagen-Kachel (mini) und Messansicht (mini + highlightVg)
+// Saum in Feldfarbe hinter Beschriftungen der Skizze (liegt über den Öffnungslinien)
+const GEO_SAUM={paintOrder:"stroke",stroke:"#1c2a3e",strokeWidth:4,strokeLinejoin:"round"};
 function GeoSvg({geo,aspect,sel,onSel,verglasungen,highlightVg,mini}){
   const g=normalizeGeo(geo),a=aspect||GEO_ASPECT_DEF,VW=a>=1?300:Math.round(300*a),VH=a>=1?Math.round(300/a):300,PAD=mini?4:8;
   const vgNr=id=>{const v=(verglasungen||[]).find(x=>x.id===id);return v?v.nr:null;};
@@ -1356,8 +1362,8 @@ function GeoSvg({geo,aspect,sel,onSel,verglasungen,highlightVg,mini}){
     rects.push(<rect key={"r"+b.path} x={b.x} y={b.y} width={b.w} height={b.h} fill={n.art?C.acBg:C.sf2} stroke={hl?C.ac:C.bd} strokeWidth={hl?2.5:1.4} onClick={onSel?()=>onSel(b.path,n):undefined} style={{cursor:onSel?"pointer":"default",...ns}}/>);
     syms.push(...openingSymbol(n,b.x,b.y,b.w,b.h,b.path,mini));
     if(!mini&&b.w>=28&&b.h>=18){
-      if(n.art)syms.push(<text key={"a"+b.path} x={b.x+3} y={b.y+11} fill={C.tx2} fontSize="9" style={{pointerEvents:"none"}}>{FEN_AB[n.art]||""}{n.band?"·"+n.band:""}</text>);
-      if(n.role)syms.push(<text key={"o"+b.path} x={b.x+b.w-3} y={b.y+11} textAnchor="end" fill={C.tx3} fontSize="8" style={{pointerEvents:"none"}}>{n.role}</text>);}
+      if(n.art)syms.push(<text key={"a"+b.path} x={b.x+3} y={b.y+11} fill={C.tx2} fontSize="9" style={{pointerEvents:"none",...GEO_SAUM}}>{FEN_AB[n.art]||""}{n.band?"·"+n.band:""}</text>);
+      if(n.role)syms.push(<text key={"o"+b.path} x={b.x+b.w-3} y={b.y+11} textAnchor="end" fill={C.tx3} fontSize="8" style={{pointerEvents:"none",...GEO_SAUM}}>{n.role}</text>);}
     if(vn!=null)syms.push(<text key={"v"+b.path} x={b.x+b.w/2} y={mini?b.y+b.h/2+8:b.y+b.h-5} textAnchor="middle" fill={C.ac} fontSize={mini?22:11} style={{pointerEvents:"none",fontWeight:800}}>V{vn}</text>);
   });
   return <svg viewBox={`0 0 ${VW} ${VH}`} width="100%" style={{height:"auto",maxHeight:mini?140:380,display:"block",margin:"0 auto",touchAction:"manipulation"}}>{rects}{seps}{syms}{grp}<rect x={3} y={3} width={VW-6} height={VH-6} fill="none" stroke={C.tx2} strokeWidth={mini?1.5:4} rx={4} style={{pointerEvents:"none",...ns}}/></svg>;
@@ -1449,7 +1455,7 @@ function RahmenMasse({val,onChange}){
   const m=val||{};
   const set=(pos,ia,v)=>{const nm=JSON.parse(JSON.stringify(m));if(!nm[pos])nm[pos]={i:"",a:""};nm[pos][ia]=v;onChange(nm);};
   return <div style={{marginTop:6}}>
-    <div style={{display:"grid",gridTemplateColumns:"1.5fr 1fr 1fr",gap:5,fontSize:10,color:C.tx2,marginBottom:3}}><span></span><span style={{textAlign:"center"}}>Innen [mm]</span><span style={{textAlign:"center"}}>Außen [mm]</span></div>
+    <div style={{display:"grid",gridTemplateColumns:"1.5fr 1fr 1fr",gap:5,fontSize:10,color:C.tx2,marginBottom:3}}><span></span><span style={{textAlign:"center"}}>Innen [mm]</span><span style={{textAlign:"center"}}>Aussen [mm]</span></div>
     {RM_POS.map(([k,lbl])=><div key={k} style={{display:"grid",gridTemplateColumns:"1.5fr 1fr 1fr",gap:5,alignItems:"center",marginBottom:4}}>
       <span style={{fontSize:11,color:C.tx2}}>{lbl}</span>
       <DInp style={{...$.inp,...$.inpS,textAlign:"center"}} type="number" value={m[k]?.i||""} onCommit={val=>set(k,"i",val)} placeholder="–"/>
@@ -1514,7 +1520,7 @@ function App(){
   // Plan-Ansicht: gewählte Unterlage, Bearbeiten-Modus, Werkzeug (nav|punkt|rechteck), Auswahl zum Verorten, Fokus, Rücksprung
   const[planId,setPlanId]=useState(null);const[planEdit,setPlanEdit]=useState(false);const[planTool,setPlanTool]=useState("nav");
   const[planSel,setPlanSel]=useState(null);const[planFocus,setPlanFocus]=useState(null);const[planRet,setPlanRet]=useState({view:"survey"});   // Rücksprung aus dem Plan: Ansicht + Raum/Fenster/Verglasung beim ersten Öffnen
-  const[planAlle,setPlanAlle]=useState(false);const[planMenu,setPlanMenu]=useState(null);const[fenEd,setFenEd]=useState(null);const[newF,setNewF]=useState(null);const[msMove,setMsMove]=useState(null);const[typEd,setTypEd]=useState(null);const[typAsk,setTypAsk]=useState(null);const[typAsg,setTypAsg]=useState(null);const[typSug,setTypSug]=useState(null);const[pv,setPv]=useState(null);const[typFrom,setTypFrom]=useState("setup");const[scopeAsk,setScopeAsk]=useState(null);const[geoScope,setGeoScope]=useState(null);   // Skizze eines Typ-Fensters ändern: für wen? (je Fenster gemerkt, bis Ansicht/Blatt wechselt)   // Fenstertypen: Typ-Blatt {id,draft}, Rückfrage Weitergabe, Zuweisen, Vorschläge, Bildbetrachter {photos,title}   // msMove: {mId} = Messwert verschieben   // newF: Dialog «Neues Fenster» {rId,refId,nr,teilung}   // fenEd: {fId} = Blatt «Fenster bearbeiten» offen
+  const[planAlle,setPlanAlle]=useState(false);const[planMenu,setPlanMenu]=useState(null);const[fenEd,setFenEd]=useState(null);const[newF,setNewF]=useState(null);const[msMove,setMsMove]=useState(null);const[typEd,setTypEd]=useState(null);const[typAsk,setTypAsk]=useState(null);const[typAsg,setTypAsg]=useState(null);const[typSug,setTypSug]=useState(null);const[pv,setPv]=useState(null);const[typFrom,setTypFrom]=useState("setup");const[scopeAsk,setScopeAsk]=useState(null);const[ask,setAsk]=useState(null);const[geoScope,setGeoScope]=useState(null);   // Skizze eines Typ-Fensters ändern: für wen? (je Fenster gemerkt, bis Ansicht/Blatt wechselt)   // Fenstertypen: Typ-Blatt {id,draft}, Rückfrage Weitergabe, Zuweisen, Vorschläge, Bildbetrachter {photos,title}   // msMove: {mId} = Messwert verschieben   // newF: Dialog «Neues Fenster» {rId,refId,nr,teilung}   // fenEd: {fId} = Blatt «Fenster bearbeiten» offen
   const[planNew,setPlanNew]=useState(null);
   const[planSerie,setPlanSerie]=useState(null);   // Serienmodus beim Anlegen im Plan {rId,lastNr,nVg}
   const[fromPlan,setFromPlan]=useState(false);
@@ -1763,7 +1769,7 @@ function App(){
   });return nf;};
 
   const addMs=(rId,fId,vId,typ,val,extra)=>{const T=MS_TYPES[typ]||MS_TYPES.gas;const w=parseFloat(String(val).replace(",","."));if(isNaN(w)){flash("Ungültiger Wert");return false;}
-    if(w<T.min||w>T.max){if(!confirm(`${w} ${T.unit} liegt außerhalb des üblichen Bereichs für ${T.label} (${T.min} bis ${T.max} ${T.unit}). Trotzdem speichern?`))return false;}
+    if(w<T.min||w>T.max){if(!confirm(`${w} ${T.unit} liegt ausserhalb des üblichen Bereichs für ${T.label} (${T.min} bis ${T.max} ${T.unit}). Trotzdem speichern?`))return false;}
     mut(p=>{const v=gV(gF(gR(p,rId),fId),vId);if(v){if(!v.messungen)v.messungen=[];v.messungen.push({id:uid(),typ,wert:w,zeit:new Date().toISOString(),...(extra||{})});
       if(extra&&extra.aufbau&&(v.data&&v.data.scheibenaufbau||"")!==extra.aufbau){v.data={...(v.data||{}),scheibenaufbau:extra.aufbau};v.sources={...(v.sources||{}),scheibenaufbau:"M"};}
       if(v.msSkip&&v.msSkip[typ]){delete v.msSkip[typ];if(!Object.keys(v.msSkip).length)delete v.msSkip;}}});flash(`${T.label} ${w} ${T.unit}${extra&&extra.szr?" (SZR "+extra.szr+")":""} ✓`);return true;};
@@ -1784,9 +1790,9 @@ function App(){
   const delPh=(rId,fId,vId,pId)=>{mut(p=>{let t;if(vId)t=gV(gF(gR(p,rId),fId),vId);else if(fId)t=gF(gR(p,rId),fId);else t=gR(p,rId);if(t)t.photos=(t.photos||[]).filter(x=>x.id!==pId);});phDel([pId]);};
 
   const pSt=p=>{let g=0,m=0,ph=0,pb=0;const aP=arr=>(arr||[]).forEach(x=>{ph++;pb+=(x.kb?x.kb*1024:(x.data||"").length*0.75)+((x.orig&&!x.ohneBild&&x.orig.kb)||0)*1024;});(p?.rooms||[]).forEach(r=>{aP(r.photos);(r.fenster||[]).forEach(f=>{aP(f.photos);(f.verglasungen||[]).forEach(v=>{g++;m+=(v.messungen||[]).length;aP(v.photos);});});});(p?.docs||[]).forEach(d=>{pb+=(d.kb||0)*1024;});return{rooms:(p?.rooms||[]).length,g,m,ph,ud:(p?.docs||[]).length,mb:pb/1048576};};
-  const rSt=r=>{let g=0,m=0,e=0;(r?.fenster||[]).forEach(f=>(f.verglasungen||[]).forEach(v=>{g++;m+=(v.messungen||[]).length;if(vgDone(proj,f,v))e++;}));return{f:(r?.fenster||[]).length,g,m,e};};
+  const rSt=r=>{let g=0,m=0,e=0,nm=0;(r?.fenster||[]).forEach(f=>(f.verglasungen||[]).forEach(v=>{g++;m+=(v.messungen||[]).length;if(vgDone(proj,f,v))e++;if(vgNm(proj,v))nm++;}));return{f:(r?.fenster||[]).length,g,m,e,nm};};
   const isA=k=>(proj?.activeFields||[]).includes(k);
-  const secFs=id=>secFields(id).filter(([k,d])=>isA(k)&&(d.t!=="zustand"||hasZ()));   // aktive Felder eines Abschnitts (inkl. Sonderfelder Zustand/Geometrie/Rahmenmaße)
+  const secFs=id=>secFields(id).filter(([k,d])=>isA(k)&&(d.t!=="zustand"||hasZ()));   // aktive Felder eines Abschnitts (inkl. Sonderfelder Zustand/Geometrie/Rahmenmasse)
   const kennSum=(flds,rec,fenRec,vgRec)=>flds.map(([k,d])=>{const val=rec?.data?.[k]||getDef(k,fenRec,vgRec);return val?`${d.label.split(" [")[0]} ${val}`:null;}).filter(Boolean).join(" · ")||"keine Werte";   // Zusammenfassung eingeklappter Kennwerte
   const vFs=()=>Object.entries(FIELDS).filter(([k,d])=>d.g==="v"&&k!=="stempel"&&isA(k));
   const hasZ=()=>proj?.zustandModus&&proj.zustandModus!=="Keine"&&isA("zustandRahmen");
@@ -1798,7 +1804,7 @@ function App(){
     {fremd==="belegt"?<><button style={{...$.btn,...$.bP}} onClick={()=>location.reload()}>Erneut prüfen</button><button style={{...$.btn,...$.bO}} onClick={()=>{if(confirm("Hier weiterarbeiten? Das andere Fenster speichert danach nichts mehr; eine dort noch nicht gespeicherte Eingabe geht verloren."))start(true);}}>Hier weiterarbeiten</button></>
     :<button style={{...$.btn,...$.bP}} onClick={()=>location.reload()}>Neu laden</button>}</div>;
   if(loading)return <div style={{...$.app,display:"flex",flexDirection:"column",gap:12,alignItems:"center",justifyContent:"center",minHeight:"100vh",padding:24,textAlign:"center"}}>
-    {bootErr?<><div style={{fontWeight:800,color:C.err}}>⚠ Daten konnten nicht geladen werden</div><div style={{fontSize:12,color:C.tx2}}>{bootErr}</div><div style={{fontSize:12,color:C.tx2}}>Ist FensterCheck in einem anderen Tab geöffnet? Diesen schließen und neu laden.</div><button style={{...$.btn,...$.bP}} onClick={()=>location.reload()}>Neu laden</button></>
+    {bootErr?<><div style={{fontWeight:800,color:C.err}}>⚠ Daten konnten nicht geladen werden</div><div style={{fontSize:12,color:C.tx2}}>{bootErr}</div><div style={{fontSize:12,color:C.tx2}}>Ist FensterCheck in einem anderen Tab geöffnet? Diesen schliessen und neu laden.</div><button style={{...$.btn,...$.bP}} onClick={()=>location.reload()}>Neu laden</button></>
     :<span style={{color:C.tx2}}>{bootMsg||"Laden…"}</span>}</div>;
   const tBox={position:"fixed",bottom:24,left:"50%",transform:"translateX(-50%)",background:C.sf2,color:C.tx,padding:"9px 18px",borderRadius:8,fontSize:14,fontWeight:600,zIndex:300,boxShadow:"0 4px 20px rgba(0,0,0,0.4)",border:`1px solid ${C.bd}`};
   // Speicherfehler bleibt sichtbar, bis wieder gespeichert ist (ein kurzer Hinweis wird vor Ort übersehen); während Import/ZIP ist die Oberfläche gesperrt
@@ -1825,7 +1831,7 @@ function App(){
       <button style={{...$.btn,...$.bP,...$.bBl}} onClick={createNewFen}>Anlegen und öffnen</button></div></div>;};
 
   // Blatt «Fenster bearbeiten» über der aktuellen Ansicht (Messung, Fenster, Raum, Plan): Nummer, Raum, Aufteilung, Duplizieren, Plan, Löschen.
-  // Schließen lässt Ansicht und Verglasung, wo sie waren.
+  // Schliessen lässt Ansicht und Verglasung, wo sie waren.
   const fenSheet=()=>{if(!fenEd||!proj)return null;const p=proj,hit=findFen(p,fenEd.fId);if(!hit)return null;const rm=hit.r,f=hit.f;
     const close=()=>setFenEd(null),dups=fenNrDup(p,f.nr,f.id,rm.id),sug=dups.length?suggestFenNr(p,rm.id,f.nr):"",gb={...$.btn,...$.bO,...$.bS,padding:"6px 12px"};
     const jump=vgId=>{const v=(f.verglasungen||[]).find(x=>x.id===vgId);if(!v)return;close();if(view==="plan")setFromPlan(true);setRoom(rm);setFen(f);setVg(v);setNumVal("");setMsFrom("");setView("measure");};
@@ -1867,8 +1873,8 @@ function App(){
   const unassignTyp=(rId,fId)=>{mut(q=>{const f=gF(gR(q,rId),fId);if(f)delete f.typ;});flash("Typ gelöst");};
   const saveAsTypFrom=(rId,fId)=>saveAsTyp(rId,fId);
   const saveAsTyp=(rId,fId)=>{const p=projRef.current,f=gF(gR(p,rId),fId);if(!f)return;const st=typStemR(f.nr,gR(p,rId)),def=st&&!(p.typen||[]).some(t=>_sv(t.kurz).toLowerCase()===st.toLowerCase())?st:nextTypKurz(p);
-    const kurz=prompt("Kürzel des neuen Fenstertyps",def);if(kurz==null||!kurz.trim())return;const t=typFromFen(f,{kurz:kurz.trim()});
-    mut(q=>{q.typen=[...(q.typen||[]),t];const ff=gF(gR(q,rId),fId);if(ff)typAssign(ff,t,{geo:"typ"});});flash(`Typ ${t.kurz} angelegt`);setTypEd({id:t.id,draft:JSON.parse(JSON.stringify(t))});};
+    setAsk({titel:"Als Typ speichern",label:"Kürzel des neuen Fenstertyps",wert:def,knopf:"Typ anlegen",ok:kurz=>{const f=gF(gR(projRef.current,rId),fId);if(!f)return;const t=typFromFen(f,{kurz});
+    mut(q=>{q.typen=[...(q.typen||[]),t];const ff=gF(gR(q,rId),fId);if(ff)typAssign(ff,t,{geo:"typ"});});flash(`Typ ${t.kurz} angelegt`);setTypEd({id:t.id,draft:JSON.parse(JSON.stringify(t))});}});};
   // Zeile «Typ» an Fensterkarte und Blatt «Fenster bearbeiten»
   const typRow=(p,rm,f,always)=>{if(f.isVg||p.modus==="verglasung")return null;const ts=p.typen||[],t=typOf(p,f);if(!t&&!ts.length&&!always)return null;
     const sb={...$.btn,...$.bO,...$.bS,padding:"4px 10px"},dt=t?typDiffText(f,t):"";
@@ -1949,7 +1955,14 @@ function App(){
         <button style={{...$.btn,...$.bO}} onClick={()=>go("neu")}>Nur {cf.nr} und als neuen Typ speichern</button>
         <button style={{...$.btn,...$.bO}} onClick={()=>setScopeAsk(null)}>Abbrechen</button></div></div></div>;};
   // Überlagerungen, die in mehreren Ansichten gebraucht werden
-  const ovl=()=><>{newFenModal()}{fenSheet()}{typSheet()}{typAskModal()}{typAsgModal()}{typSugModal()}{scopeModal()}{pv&&<PhotoViewer photos={pv.photos} start={0} title={pv.title} onClose={()=>setPv(null)}/>}</>;
+  // Eingabe-Dialog (ersetzt prompt()): ask={titel,label,wert,knopf,ok(wert)} – leere Eingabe wird nicht übernommen, Enter bestätigt.
+  // Steht oben statt unten, damit ihn die Bildschirmtastatur (iPhone) nicht verdeckt.
+  const askModal=()=>{if(!ask)return null;const zu=()=>setAsk(null),los=()=>{const w=askWert(ask.wert);if(!w)return;const fn=ask.ok;setAsk(null);fn(w);};
+    return <div style={{...$.modal,zIndex:320,alignItems:"flex-start",paddingTop:"12vh"}} onClick={zu}><div style={{...$.modalC,borderRadius:16,padding:16,width:"calc(100% - 24px)",maxWidth:456}} onClick={e=>e.stopPropagation()}>
+      <div style={{fontWeight:800,fontSize:16,marginBottom:10}}>{ask.titel}</div>
+      {ask.label&&<label style={$.lbl}>{ask.label}</label>}<input style={{...$.inp,marginBottom:12}} autoFocus value={ask.wert||""} onChange={e=>setAsk({...ask,wert:e.target.value})} onKeyDown={e=>{if(e.key==="Enter")los();}}/>
+      <div style={{display:"flex",gap:8}}><button style={{...$.btn,...$.bO,flex:1}} onClick={zu}>Abbrechen</button><button style={{...$.btn,...$.bP,flex:1,opacity:askWert(ask.wert)?1:0.5}} onClick={los}>{ask.knopf||"OK"}</button></div></div></div>;};
+  const ovl=()=><>{newFenModal()}{fenSheet()}{typSheet()}{typAskModal()}{typAsgModal()}{typSugModal()}{scopeModal()}{pv&&<PhotoViewer photos={pv.photos} start={0} title={pv.title} onClose={()=>setPv(null)}/>}{askModal()}</>;
 
   if(view==="home")return <div className="app" style={$.app}><div style={$.hdr}><div style={{flex:1}}><div style={{fontSize:19,fontWeight:800}}>🔍 FensterCheck</div><div style={{fontSize:10,color:C.tx2,letterSpacing:"0.5px"}}>FENSTERERFASSUNG</div></div><button style={$.hdrB} onClick={()=>setView("info")}>ℹ️</button><button style={$.hdrB} onClick={()=>setView("settings")}>⚙</button></div><div className="body" style={$.body}>
     {projects.length>0&&projects.map(p=>{const s=pSt(p);return <div key={p.id} style={$.li} onClick={()=>{neuSitz();setProj(p);setView("survey");}}><div style={{flex:1,minWidth:0}}><div style={{fontWeight:700,marginBottom:2}}>{p.name||"Unbenannt"}</div><div style={{fontSize:12,color:C.tx2}}>{p.gebaeude||"—"} · {s.rooms}R · {s.m}M</div></div><div style={{display:"flex",gap:6,alignItems:"center"}}><button style={{...$.btn,...$.bO,...$.bS,padding:"5px 8px"}} onClick={e=>{e.stopPropagation();setProj(p);setView("setup");}}>⚙</button><span style={{color:C.tx3}}>›</span></div></div>;})}
@@ -1964,7 +1977,7 @@ function App(){
   if(view==="settings")return <div className="app" style={$.app}><div style={$.hdr}><button style={$.hdrB} onClick={()=>setView("home")}>← Zurück</button><div style={$.hdrT}>Einstellungen</div></div><div className="body" style={$.body}>
     <div style={$.card}><div style={$.cardT}>Speicher auf diesem Gerät</div>
       {storInfo?<div style={{fontSize:13,lineHeight:1.6}}>Belegt: <b>{(storInfo.used/1048576).toFixed(1)} MB</b>{storInfo.quota?<> von ca. {(storInfo.quota/1073741824).toFixed(1)} GB</>:null}{origKbIn(projects).n>0&&<><br/>davon Originale: <b>{(origKbIn(projects).kb/1024).toFixed(1)} MB</b> ({origKbIn(projects).n} Massfotos)</>}<br/>Dauerhaft gesichert: <b style={{color:storInfo.per?C.ok:C.warn}}>{storInfo.per===null?"unbekannt":storInfo.per?"ja":"nein"}</b></div>:<div style={{fontSize:12,color:C.tx2}}>Keine Angaben verfügbar.</div>}
-      <div style={{fontSize:11,color:C.tx2,marginTop:6,lineHeight:1.5}}>Fotos werden in {PH_MAX} px Auflösung gespeichert. iPhone/iPad: App über „Teilen → Zum Home-Bildschirm" installieren – sonst kann Safari Daten nach 7 Tagen ohne Nutzung löschen. Regelmässig eine ZIP-Sicherung erstellen.</div>
+      <div style={{fontSize:11,color:C.tx2,marginTop:6,lineHeight:1.5}}>Fotos werden in {PH_MAX} px Auflösung gespeichert. iPhone/iPad: App über «Teilen → Zum Home-Bildschirm» installieren – sonst kann Safari Daten nach 7 Tagen ohne Nutzung löschen. Regelmässig eine ZIP-Sicherung erstellen.</div>
     </div>
     <div style={$.card}><div style={$.cardT}>Foto-Vermessung (Erprobung)</div>
       <label style={{display:"flex",alignItems:"flex-start",gap:8,fontSize:13,cursor:"pointer"}}><input type="checkbox" checked={fvOn} onChange={e=>{fvSet(e.target.checked);setFvOn(e.target.checked);}} style={{marginTop:3}}/><span>Massfotos am Fenster und Reflexfotos an der Verglasung aufnehmen</span></label>
@@ -1985,12 +1998,12 @@ function App(){
     </div>
     <div style={$.card}><div style={$.cardT}>Kurzanleitung</div>
       <ol style={{margin:0,paddingLeft:18,fontSize:13,lineHeight:1.55}}>
-        <li><b>Projekt</b> anlegen; in <b>Einrichtung</b> Name, Begehung (Begeher, Wetter, Temperaturen) und <b>Erfassungsprofil</b> wählen: Kurzaufnahme, Aufnahme, Detailaufnahme – oder für Messbegehungen Gasfüllgrad, Taupunkt, Ug-Messung. Messprofile zeigen nur ihre Messart, eine kompakte Raumliste und den Fortschritt «gemessen»; «Speichern &amp; weiter» springt zur nächsten offenen Verglasung, «nicht messbar» hält den Grund fest. Das Profil lässt sich vor jeder Begehung umschalten, Daten bleiben erhalten. <b>Gasfüllgrad:</b> Gerät wählen (Sparklike Laser Portable oder Handheld); beim Portable wird der gemessene Aufbau mitgespeichert und als Scheibenaufbau übernommen – vorgeschlagen wird der Wert der Verglasung bzw. der zuletzt gemessene; bei 3-fach-Glas je SZR ein Wert.</li>
+        <li><b>Projekt</b> anlegen; in <b>Einrichtung</b> Name, Begehung (Begeher, Wetter, Temperaturen) und <b>Erfassungsprofil</b> wählen: Kurzaufnahme, Aufnahme, Detailaufnahme – oder für Messbegehungen Gasfüllgrad, Taupunkt, Ug-Messung. Messprofile zeigen nur ihre Messart, eine kompakte Raumliste und den Fortschritt «erledigt» (gemessen oder «nicht messbar»); «Speichern &amp; weiter» springt zur nächsten offenen Verglasung, «nicht messbar» hält den Grund fest. Das Profil lässt sich vor jeder Begehung umschalten, Daten bleiben erhalten. <b>Gasfüllgrad:</b> Gerät wählen (Sparklike Laser Portable oder Handheld); beim Portable wird der gemessene Aufbau mitgespeichert und als Scheibenaufbau übernommen – vorgeschlagen wird der Wert der Verglasung bzw. der zuletzt gemessene; bei 3-fach-Glas je SZR ein Wert.</li>
         <li>Optional <b>Gebäudeteile/Trakte</b> in der Einrichtung anlegen. <b>Räume</b> anlegen («+ Raum» oben oder je Geschoss) oder per CSV importieren; gleichartige Räume mit <b>⧉</b> duplizieren, mit <b>✎</b> umbenennen. <b>Nummern</b> (Einrichtung): frei bzw. aus Unterlagen – die App schlägt die nächste freie Nummer vor (FE09-E.01 → FE09-E.02) – oder nach <b>Schema</b>: Raum R02.01 (Geschoss.Nr; EG 00, UG U1, DG), Fenster R02.01-1, Verglasung V1.</li>
-        <li><b>Pläne &amp; Unterlagen</b> (🗺 in der Raumliste): Grundrisse, Ansichten, Fassadenfotos, Handskizzen, Detailschnitte, Datenblätter, Energienachweise importieren – PDF am PC (Seite wählen, <b>zuschneiden</b>, drehen), Bilder und Fotos auch am Handy. Im Plan mit <b>✎ Verorten</b> Räume (Punkt) und Fenster (Punkt im Grundriss, Rechteck in der Ansicht) setzen; die Auswahl springt dabei zum nächsten Eintrag. Ohne Auswahl legt ein Rechteck (Ansicht) bzw. ein Tipp ins Leere (Grundriss) ein <b>neues Fenster</b> oder einen neuen Raum an – mit <b>Serie</b> jedes weitere gleich als nächste Nummer (S01, S02, …). Danach Marker antippen → Raum bzw. Fenster (im Messprofil: Messung der nächsten offenen Verglasung); in der Fensteransicht blättert ‹ › durch die Fenster des Raums, «🪟» in der Messung zeigt das ganze Fenster, die Fensternummer in der kompakten Messliste ebenso. Die Farben zeigen den Fortschritt des Profils. „🗺" an Raum, Fenster und Messung zeigt die Stelle im Plan.</li>
-        <li><b>Fenster</b> hinzufügen – Nummer vorgeschlagen (Zählung und Skizze von innen gesehen, links → rechts), <b>Aufteilung</b> gleich wählen (wie Vorbild, Raster, Vorlage oder 1–4 Verglasungen ohne Skizze); auch aus der Messung mit «+ Fenster in …». Gleichartige mit <b>⧉</b> duplizieren (nächste Nummer). Von oben nach unten erfassen: Übersichtsfoto, Lage & Aufbau (Fassade, Bauart, <b>Geometrie</b>), Rahmen, Funktion & Zustand, Kennwerte, Bemerkungen. <b>Skizze führt:</b> jedes Feld ist genau eine Verglasung – Feld teilen legt eine Verglasung an (Glasangaben vom geteilten Feld), Feld entfernen löscht sie (mit Rückfrage bei Inhalt), V1, V2 … folgen der Skizze; «Inhalt tauschen mit» korrigiert eine Zuordnung. <b>Fenster bearbeiten</b> (Fensternummer antippen, ✎ an der Skizze in der Messung, ⋯ in der Messliste, Plan-Marker): Nummer, Raum wechseln, Aufteilung, Duplizieren, Löschen – ohne die Ansicht zu verlassen.</li>
+        <li><b>Pläne &amp; Unterlagen</b> (🗺 in der Raumliste): Grundrisse, Ansichten, Fassadenfotos, Handskizzen, Detailschnitte, Datenblätter, Energienachweise importieren – PDF am PC (Seite wählen, <b>zuschneiden</b>, drehen), Bilder und Fotos auch am Handy. Im Plan mit <b>✎ Verorten</b> Räume (Punkt) und Fenster (Punkt im Grundriss, Rechteck in der Ansicht) setzen; die Auswahl springt dabei zum nächsten Eintrag. Ohne Auswahl legt ein Rechteck (Ansicht) bzw. ein Tipp ins Leere (Grundriss) ein <b>neues Fenster</b> oder einen neuen Raum an – mit <b>Serie</b> jedes weitere gleich als nächste Nummer (S01, S02, …). Danach Marker antippen → Raum bzw. Fenster (im Messprofil: Messung der nächsten offenen Verglasung); in der Fensteransicht blättert ‹ › durch die Fenster des Raums, «🪟» in der Messung zeigt das ganze Fenster, die Fensternummer in der kompakten Messliste ebenso. Die Farben zeigen den Fortschritt des Profils. «🗺» an Raum, Fenster und Messung zeigt die Stelle im Plan.</li>
+        <li><b>Fenster</b> hinzufügen – Nummer vorgeschlagen (Zählung und Skizze von innen gesehen, links → rechts), <b>Aufteilung</b> gleich wählen (wie Vorbild, Raster, Vorlage oder 1–4 Verglasungen ohne Skizze); auch aus der Messung mit «+ Fenster in …». Gleichartige mit <b>⧉</b> duplizieren (nächste Nummer; Bemerkungen werden nicht mitkopiert). <b>Übernommene Angaben</b> – aus einem duplizierten Fenster oder einem geteilten Feld – tragen die Marke «prüfen» und zählen erst als erfasst, wenn sie geändert oder mit «Stimmt so» bestätigt sind. Von oben nach unten erfassen: Übersichtsfoto, Lage & Aufbau (Fassade, Bauart, <b>Geometrie</b>), Rahmen, Funktion & Zustand, Kennwerte, Bemerkungen. <b>Skizze führt:</b> jedes Feld ist genau eine Verglasung – Feld teilen legt eine Verglasung an (Glasangaben vom geteilten Feld), Feld entfernen löscht sie (mit Rückfrage bei Inhalt), V1, V2 … folgen der Skizze; «Inhalt tauschen mit» korrigiert eine Zuordnung. <b>Fenster bearbeiten</b> (Fensternummer antippen, ✎ an der Skizze in der Messung, ⋯ in der Messliste, Plan-Marker): Nummer, Raum wechseln, Aufteilung, Duplizieren, Löschen – ohne die Ansicht zu verlassen.</li>
         <li><b>Fenstertypen</b> (Einrichtung bzw. 🧩 in der Raumliste): gleiche Fenster einmal beschreiben – Aufteilung, Konstruktion (Bauart, Material, Baujahr, Masse, Beschlag, Dichtungen, Uf/Uw), Rahmenmasse, Referenzfoto, Unterlagen – und zuweisen: beim Anlegen («Fenstertyp …»), an der Fensterkarte («Typ zuweisen», «Als Typ speichern»), nach Nummernmuster (FE09*) oder per «Typen aus Fensternummern vorschlagen». «Übernehmen» im Typ gibt Änderungen an alle Fenster des Typs weiter (Vorschau; leere Angaben erben, abweichende Werte und eigene Skizzen bleiben; Messwerte bleiben beim Feld). Ändert man vor Ort die Skizze eines Typ-Fensters, fragt die App: alle des Typs, nur dieses oder neuer Typ. «≠ Typ» zeigt abweichende Werte (↺ Typwert).</li>
-        <li><b>Verglasung</b> öffnen → Glasstempel (Foto + Text), Aufbau, Fotos, optional <b>Messungen</b> (Gasfüllgrad, Ug gemessen, Taupunkt – beliebig viele Werte; je Wert ein 📷 z.B. für das Display des Messgeräts; ⇄ verschiebt einen Wert zu einer anderen Verglasung des Fensters), Aufbau (⇉ auf alle Verglasungen des Fensters übertragen), Kennwerte (Ug/g/ψ mit Standardwerten), Bemerkungen. <b>Fotos</b>: 📷 Kamera / 🖼️ Galerie; antippen zum Vergrößern.</li>
+        <li><b>Verglasung</b> öffnen → Glasstempel (Foto + Text), Aufbau, Fotos, optional <b>Messungen</b> (Gasfüllgrad, Ug gemessen, Taupunkt – beliebig viele Werte; je Wert ein 📷 z.B. für das Display des Messgeräts; ⇄ verschiebt einen Wert zu einer anderen Verglasung des Fensters), Aufbau (⇉ auf alle Verglasungen des Fensters übertragen), Kennwerte (Ug/g/ψ mit Standardwerten), Bemerkungen. <b>Fotos</b>: 📷 Kamera / 🖼️ Galerie; antippen zum Vergrössern.</li>
         <li><b>Thermische Standardwerte</b> global oder pro Projekt unter <b>⚙ Einstellungen</b> anpassen.</li>
         <li><b>Export</b> als Excel/CSV; <b>Sicherung</b> als ZIP (Daten + Fotos) oder JSON (nur Daten).</li>
       </ol>
@@ -2000,11 +2013,11 @@ function App(){
     </div>
     <div style={$.card}><div style={$.cardT}>Installation & Hilfe</div>
       <div style={{fontSize:13,lineHeight:1.55}}>
-        <b>Android (Chrome):</b> Menü ⋮ → „App installieren" bzw. „Zum Startbildschirm hinzufügen".<br/>
-        <b>iPhone/iPad (Safari, nicht Chrome):</b> Teilen ⬆ → „Zum Home-Bildschirm" → „Hinzufügen".<br/>
+        <b>Android (Chrome):</b> Menü ⋮ → «App installieren» bzw. «Zum Startbildschirm hinzufügen».<br/>
+        <b>iPhone/iPad (Safari, nicht Chrome):</b> Teilen ⬆ → «Zum Home-Bildschirm» → «Hinzufügen».<br/>
         <b>Offline:</b> Nach dem ersten Aufruf mit Internet läuft die App vollständig offline (Erfassen, Fotos, Pläne, Export). Nur der PDF-Import lädt beim ersten Mal pdf.js aus dem Netz (am PC). Updates werden beim Öffnen im Hintergrund geladen und sind beim nächsten Öffnen aktiv.<br/>
-        <b>Mehrere Geräte:</b> ZIP-Sicherung (oder „Nur Daten (JSON)") per AirDrop/E-Mail teilen und auf dem anderen Gerät unter Einrichtung → „Räume zusammenführen" importieren. Pläne und Unterlagen reisen in der ZIP mit (Ordner „unterlagen"). Immer nur auf <b>einem</b> Gerät gleichzeitig bearbeiten – beim Zusammenführen werden nur neue Räume und Unterlagen ergänzt.<br/>
-        <b>Fehlerbehebung:</b> Daten verschwunden → Browserdaten wurden gelöscht, Sicherung importieren. Fotos werden nicht gespeichert → Kamerazugriff im Browser erlauben. Excel-Export geht nicht → einmal mit Internet öffnen oder CSV verwenden.
+        <b>Mehrere Geräte:</b> ZIP-Sicherung (oder «Nur Daten (JSON)») per AirDrop/E-Mail teilen und auf dem anderen Gerät unter Einrichtung → «Räume zusammenführen» importieren. Pläne und Unterlagen reisen in der ZIP mit (Ordner «unterlagen»). Immer nur auf <b>einem</b> Gerät gleichzeitig bearbeiten – beim Zusammenführen werden nur neue Räume und Unterlagen ergänzt.<br/>
+        <b>Fehlerbehebung:</b> Daten verschwunden → Browserdaten wurden gelöscht, Sicherung importieren. Fotos werden nicht gespeichert → Kamerazugriff im Browser erlauben. Excel-Export geht nicht → einmal mit Internet öffnen oder CSV verwenden. «FensterCheck ist bereits geöffnet» → die App läuft schon in einem anderen Tab oder als installierte App; dort weiterarbeiten oder «Hier weiterarbeiten» wählen.
       </div>
     </div>
     <div style={$.card}><div style={$.cardT}>Impressum</div>
@@ -2047,8 +2060,8 @@ function App(){
         :<div style={$.hdrT}>{docTitle(doc)}</div>}
         <button style={{...$.hdrB,color:planEdit?C.ok:C.ac}} onClick={()=>{const e=!planEdit;setPlanEdit(e);setPlanSel(null);setPlanMenu(null);setPlanSerie(null);setPlanTool(e?(isG?"punkt":"rechteck"):"nav");}}>{planEdit?"✓ Fertig":"✎ Verorten"}</button></div>
       <div style={{display:"flex",alignItems:"center",gap:8,padding:"6px 12px",fontSize:11,color:C.tx2,flexWrap:"wrap",borderBottom:`1px solid ${C.bd}`}}>
-        {[["0","offen"],["1","teilweise"],["2",mess?"gemessen":"erfasst"]].map(([k,l])=><span key={k} style={{display:"inline-flex",alignItems:"center",gap:4}}><span style={{width:10,height:10,borderRadius:5,background:ST_COL[k],display:"inline-block"}}/>{l}</span>)}
-        <span style={{marginLeft:"auto"}}>{markers.length?`${nDone}/${markers.length} ${mess?"gemessen":"erledigt"}`:"noch nichts verortet"}{prof?` · ${prof.name}`:""}</span></div>
+        {[["0","offen"],["1","teilweise"],["2",mess?"erledigt":"erfasst"]].map(([k,l])=><span key={k} style={{display:"inline-flex",alignItems:"center",gap:4}}><span style={{width:10,height:10,borderRadius:5,background:ST_COL[k],display:"inline-block"}}/>{l}</span>)}
+        <span style={{marginLeft:"auto"}}>{markers.length?`${nDone}/${markers.length} erledigt`:"noch nichts verortet"}{prof?` · ${prof.name}`:""}</span></div>
       <div style={{flex:1,minHeight:0,position:"relative"}}>
         <PlanView doc={doc} markers={markers} mode={planEdit?planTool:"nav"} focus={planFocus} onTapMarker={tapMarker} onTapEmpty={tapEmpty} onRect={q=>{if(planSel){place(q);return;}if(planSerie){serieAt(q);return;}openNew(q,"fenster");}}/>
         {!planEdit&&!markers.length&&<div style={{position:"absolute",left:10,right:60,top:10,background:"rgba(20,27,36,0.9)",color:C.tx,borderRadius:8,padding:"8px 10px",fontSize:12}}>Noch nichts verortet – «✎ Verorten» oben rechts: {isG?"Räume und Fenster antippen und in den Plan tippen.":"Fenster wählen und als Rechteck aufziehen."}</div>}
@@ -2103,7 +2116,7 @@ function App(){
     return <div className="app" style={$.app}><div style={$.hdr}><button style={$.hdrB} onClick={()=>setView(typFrom==="survey"?"survey":"setup")}>← Zurück</button><div style={$.hdrT}>Fenstertypen</div></div><div className="body" style={$.body}>
       <div>{!ts.length?<div style={$.empty}><div style={{fontSize:34,marginBottom:6}}>🧩</div><div style={{fontWeight:700}}>Noch keine Fenstertypen</div><div style={{fontSize:12,marginTop:6}}>Neu anlegen, aus Nummern vorschlagen lassen oder an einem Fenster «Als Typ speichern».</div></div>
         :<div style={$.card}>{ts.map(t=>{const fs=typFenster(p,t.id),ab=fs.filter(x=>typDiff(x.f,t).length).length;return <div key={t.id} style={$.li} onClick={()=>openTyp(t.id)}>
-          <div style={{width:44,flexShrink:0}}><GeoSvg mini geo={t.geometrie} aspect={geoAspect(t.data?.fensterBreite,t.data?.fensterHoehe)}/></div>
+          <div style={{width:44,flexShrink:0,marginRight:10}}><GeoSvg mini geo={t.geometrie} aspect={geoAspect(t.data?.fensterBreite,t.data?.fensterHoehe)}/></div>
           <div style={{flex:1,minWidth:0}}><div style={{fontWeight:700,fontSize:15}}>{t.kurz||"—"}{t.name&&<span style={{fontWeight:400,fontSize:12,color:C.tx2}}> · {t.name}</span>}</div><div style={{fontSize:11,color:C.tx2}}>{fs.length} Fenster{ab?<span style={{color:C.warn}}> · {ab} abweichend</span>:""} · {geoCellCount(t.geometrie)} Feld{geoCellCount(t.geometrie)===1?"":"er"}</div></div><span style={{color:C.tx3}}>›</span></div>;})}</div>}
         <button style={{...$.btn,...$.bP,...$.bBl,marginBottom:8}} onClick={()=>openTyp(null)}>+ Neuer Fenstertyp</button>
         {nsug>0&&<button style={{...$.btn,...$.bO,...$.bBl}} onClick={()=>setTypSug({sel:null})}>Typen aus Fensternummern vorschlagen ({nsug})</button>}
@@ -2124,7 +2137,7 @@ function App(){
       <div style={{display:"flex",gap:6,flexWrap:"wrap"}}><button style={{...$.btn,...$.bP,...$.bS,flex:"1 1 45%"}} onClick={()=>docFileRef.current?.click()}>📄 PDF oder Bild</button><button style={{...$.btn,...$.bO,...$.bS,flex:"1 1 45%"}} onClick={()=>docCamRef.current?.click()}>📷 Foto / Skizze</button></div>
       <input ref={docFileRef} type="file" accept="application/pdf,.pdf,image/*" multiple style={{display:"none"}} onChange={e=>{const fs=[...(e.target.files||[])];e.target.value="";queueDocs(fs);}}/>
       <input ref={docCamRef} type="file" accept="image/*" capture="environment" style={{display:"none"}} onChange={e=>{const fs=[...(e.target.files||[])];e.target.value="";queueDocs(fs,"foto");}}/>
-      <div style={{fontSize:11,color:C.tx2,marginTop:8}}>Grundrisse, Ansichten, Fassadenfotos, Handskizzen, Detailschnitte, Datenblätter, Energienachweise – als Bild im Projekt, offline verfügbar. PDF-Import am PC (beim ersten Mal mit Internet). Große Pläne beim Import zuschneiden, damit die Schrift lesbar bleibt.</div></div>
+      <div style={{fontSize:11,color:C.tx2,marginTop:8}}>Grundrisse, Ansichten, Fassadenfotos, Handskizzen, Detailschnitte, Datenblätter, Energienachweise – als Bild im Projekt, offline verfügbar. PDF-Import am PC (beim ersten Mal mit Internet). Grosse Pläne beim Import zuschneiden, damit die Schrift lesbar bleibt.</div></div>
     {ds.length===0?<div style={$.empty}><div style={{fontSize:32,marginBottom:6}}>🗺</div><div style={{fontWeight:700}}>Noch keine Unterlagen</div><div style={{fontSize:12,marginTop:6}}>Ohne Pläne: Fassadenfoto oder Handskizze aufnehmen und als Ansicht bzw. Grundriss verwenden.</div></div>
     :<>{plans.length>0&&<div><div style={{...$.cardT,margin:"4px 2px 6px"}}>Pläne ({plans.length})</div>{plans.map(row)}</div>}
       {other.length>0&&<div><div style={{...$.cardT,margin:"10px 2px 6px"}}>Weitere Unterlagen ({other.length})</div>{other.map(row)}</div>}</>}
@@ -2153,27 +2166,27 @@ function App(){
       </div>
       <div style={{marginBottom:8}}><label style={$.lbl}>Witterung</label><input style={$.inp} value={p.witterung||""} onChange={e=>setProj({...p,witterung:e.target.value})} placeholder="z.B. bedeckt, trocken"/></div>
       <div style={{display:"flex",gap:8,marginBottom:8}}>
-        <div style={{flex:1}}><label style={$.lbl}>Temp. außen [°C]</label><input style={$.inp} type="number" step="0.5" value={p.tempAussen||""} onChange={e=>setProj({...p,tempAussen:e.target.value})}/></div>
+        <div style={{flex:1}}><label style={$.lbl}>Temp. aussen [°C]</label><input style={$.inp} type="number" step="0.5" value={p.tempAussen||""} onChange={e=>setProj({...p,tempAussen:e.target.value})}/></div>
         <div style={{flex:1}}><label style={$.lbl}>Temp. innen [°C]</label><input style={$.inp} type="number" step="0.5" value={p.tempInnen||""} onChange={e=>setProj({...p,tempInnen:e.target.value})}/></div>
       </div>
       <div style={{display:"flex",gap:8}}>
-        <div style={{flex:1}}><label style={$.lbl}>Feuchte außen [%rF]</label><input style={$.inp} type="number" value={p.feuchteAussen||""} onChange={e=>setProj({...p,feuchteAussen:e.target.value})}/></div>
+        <div style={{flex:1}}><label style={$.lbl}>Feuchte aussen [%rF]</label><input style={$.inp} type="number" value={p.feuchteAussen||""} onChange={e=>setProj({...p,feuchteAussen:e.target.value})}/></div>
         <div style={{flex:1}}><label style={$.lbl}>Feuchte innen [%rF]</label><input style={$.inp} type="number" value={p.feuchteInnen||""} onChange={e=>setProj({...p,feuchteInnen:e.target.value})}/></div>
       </div>
     </div>
     <div style={$.card}><div style={$.cardT}>Erfassungsprofil{profCustom(p)&&<span style={{textTransform:"none",fontWeight:400,color:C.warn,letterSpacing:0}}> · angepasst</span>}</div>
-      <div style={{fontSize:11,color:C.tx2,marginBottom:8}}>Voreinstellung für die Begehung: setzt Felder, Zustand Rahmen und Datenquelle (danach anpassbar). Messprofile zeigen nur ihre Messart, die Messkarte zuerst, eine kompakte Raumliste und den Fortschritt «gemessen». Vorhandene Daten bleiben erhalten.{!profOf(p)&&<span style={{color:C.warn}}> Noch kein Profil gewählt – es gilt die eigene Feldauswahl.</span>}</div>
+      <div style={{fontSize:11,color:C.tx2,marginBottom:8}}>Voreinstellung für die Begehung: setzt Felder, Zustand Rahmen und Datenquelle (danach anpassbar). Messprofile zeigen nur ihre Messart, die Messkarte zuerst, eine kompakte Raumliste und den Fortschritt «erledigt» (gemessen oder «nicht messbar»). Vorhandene Daten bleiben erhalten.{!profOf(p)&&<span style={{color:C.warn}}> Noch kein Profil gewählt – es gilt die eigene Feldauswahl.</span>}</div>
       {["Aufnahme","Messung"].map(grp=><div key={grp} style={{marginBottom:8}}><div style={{fontSize:11,fontWeight:700,color:C.ac,marginBottom:4}}>{grp.toUpperCase()}</div><div style={{display:"flex",gap:6}}>{Object.entries(PROFILES).filter(([,pr])=>pr.grp===grp).map(([k,pr])=><button key={k} style={{...$.btn,...(p.profil===k?$.bP:$.bO),...$.bS,flex:1,flexDirection:"column",padding:"8px 4px",height:"auto"}} onClick={()=>{setProj(applyProfile(p,k));flash(`Profil «${pr.name}»`);}}><span style={{fontWeight:700,fontSize:12}}>{pr.name}</span><span style={{fontSize:9,opacity:0.8}}>{pr.desc}</span></button>)}</div></div>)}
       <Sec title="Felder anpassen" collapsed summary={`${af.size} von ${Object.keys(FIELDS).length} Feldern aktiv`}>
       {["f","v"].map(g=><div key={g}><div style={{fontSize:11,fontWeight:700,color:C.ac,marginBottom:4,marginTop:g==="v"?12:0}}>{g==="f"?"FENSTER":"VERGLASUNG"}</div>
         {SECTIONS.filter(sc=>sc.g===g).map(sc=><div key={sc.id}><div style={{...$.lbl,marginTop:6,color:C.tx3}}>{sc.title}</div>{secFields(sc.id).map(([k,d])=><Tog key={k} label={`${d.label}${d.src?" ᴹᴴᴾ":""}`} value={af.has(k)} onChange={()=>togF(k)}/>)}</div>)}</div>)}</Sec></div>
     <div style={$.card}><div style={$.cardT}>Gebäudeteile / Trakte</div>
-      <div style={{fontSize:11,color:C.tx2,marginBottom:8}}>Optional: Ebene über Geschoss und Raum, z.B. „Schulhaus", „Turnhalle", „Trakt A". Räume werden in der Raumliste danach gruppiert.</div>
+      <div style={{fontSize:11,color:C.tx2,marginBottom:8}}>Optional: Ebene über Geschoss und Raum, z.B. «Schulhaus», «Turnhalle», «Trakt A». Räume werden in der Raumliste danach gruppiert.</div>
       {traktList(p).map((t,i,a)=>{const cnt=(p.rooms||[]).filter(r=>r.trakt===t).length;return <div key={t} style={{display:"flex",alignItems:"center",gap:6,padding:"6px 0",borderBottom:`1px solid ${C.bd}`}}>
         <span style={{flex:1,fontWeight:600,fontSize:14}}>🏢 {t} <span style={{fontSize:11,color:C.tx3,fontWeight:400}}>· {cnt} {cnt===1?"Raum":"Räume"}</span></span>
         <button style={{...$.btn,...$.bO,...$.bS,padding:"4px 8px",opacity:i?1:0.3}} disabled={!i} onClick={()=>moveTrakt(t,-1)}>↑</button>
         <button style={{...$.btn,...$.bO,...$.bS,padding:"4px 8px",opacity:i<a.length-1?1:0.3}} disabled={i>=a.length-1} onClick={()=>moveTrakt(t,1)}>↓</button>
-        <button style={{...$.btn,...$.bO,...$.bS,padding:"4px 8px"}} onClick={()=>{const n=prompt("Gebäudeteil umbenennen",t);if(n!=null)renTrakt(t,n);}}>✎</button>
+        <button style={{...$.btn,...$.bO,...$.bS,padding:"4px 8px"}} onClick={()=>setAsk({titel:"Gebäudeteil umbenennen",label:"Name",wert:t,knopf:"Umbenennen",ok:n=>renTrakt(t,n)})}>✎</button>
         <button style={{...$.btn,...$.bO,...$.bS,padding:"4px 8px",color:C.err}} onClick={()=>delTrakt(t)}>🗑</button></div>;})}
       <div style={{display:"flex",gap:6,marginTop:8}}><input style={{...$.inp,...$.inpS}} value={newTrakt} onChange={e=>setNewTrakt(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){addTrakt(newTrakt);setNewTrakt("");}}} placeholder="Neuer Gebäudeteil"/><button style={{...$.btn,...$.bP,...$.bS}} onClick={()=>{addTrakt(newTrakt);setNewTrakt("");}}>+</button></div>
     </div>
@@ -2186,7 +2199,7 @@ function App(){
     <div style={$.card}><div style={$.cardT}>Optionen</div><Tog label="Datenquelle erfassen (M/H/P)" value={!!p.showSrc} onChange={v=>setProj({...p,showSrc:v})}/><div style={{fontSize:11,color:C.tx2,marginTop:2}}>Blendet die Quelle-Auswahl (Messwert/Hersteller/Planung) je Wert ein.</div></div>
     <div style={$.card}><div style={$.cardT}>Nummern</div><div style={{fontSize:11,color:C.tx2,marginBottom:6}}>Vorschläge für neue Räume und Fenster. Nummern aus Plänen und Unterlagen bleiben, wie sie sind; jede Nummer lässt sich ändern.</div>
       <div style={{display:"flex",gap:8}}>{[["frei","Frei / aus Unterlagen","nächste freie Nummer nach dem Vorbild, z.B. FE09-E.01 → FE09-E.02"],["raum","Schema","Raum R02.01 (Geschoss.Nr; EG 00, UG U1, DG) · Fenster R02.01-1 · Verglasung V1"]].map(([k,t,d])=><div key={k} onClick={()=>setProj({...p,nrSchema:k})} style={{flex:1,padding:10,borderRadius:8,border:`2px solid ${(p.nrSchema||"frei")===k?C.ac:C.bd}`,background:(p.nrSchema||"frei")===k?C.acBg:"transparent",cursor:"pointer"}}><div style={{fontWeight:700,fontSize:12}}>{t}</div><div style={{fontSize:10,color:C.tx2,marginTop:2,lineHeight:1.4}}>{d}</div></div>)}</div></div>
-    <div style={$.card}><div style={$.cardT}>Modus</div>{hasData(p)&&<div style={{fontSize:11,color:C.warn,marginBottom:6}}>⚠ Modus kann nicht geändert werden, da bereits Messdaten vorhanden sind.</div>}<div style={{fontSize:11,color:C.tx2,marginBottom:6}}>Standard: „Fenster + Verglasung" (mit Geometrie & Rahmen). „Nur Verglasungen" nur für reine Glaserfassung ohne Fensterdaten.</div><div style={{display:"flex",gap:8}}>{[["fenster","⊞","Fenster + Verglasung"],["verglasung","◻","Nur Verglasungen"]].map(([m,i,t])=><div key={m} onClick={()=>trySetModus(m)} style={{flex:1,padding:10,borderRadius:8,border:`2px solid ${p.modus===m?C.ac:C.bd}`,background:p.modus===m?C.acBg:"transparent",cursor:"pointer",textAlign:"center",opacity:hasData(p)&&p.modus!==m?0.4:1}}><div style={{fontSize:22}}>{i}</div><div style={{fontWeight:700,fontSize:12,marginTop:2}}>{t}</div></div>)}</div></div>
+    <div style={$.card}><div style={$.cardT}>Modus</div>{hasData(p)&&<div style={{fontSize:11,color:C.warn,marginBottom:6}}>⚠ Modus kann nicht geändert werden, da bereits Messdaten vorhanden sind.</div>}<div style={{fontSize:11,color:C.tx2,marginBottom:6}}>Standard: «Fenster + Verglasung» (mit Geometrie & Rahmen). «Nur Verglasungen» nur für reine Glaserfassung ohne Fensterdaten.</div><div style={{display:"flex",gap:8}}>{[["fenster","⊞","Fenster + Verglasung"],["verglasung","◻","Nur Verglasungen"]].map(([m,i,t])=><div key={m} onClick={()=>trySetModus(m)} style={{flex:1,padding:10,borderRadius:8,border:`2px solid ${p.modus===m?C.ac:C.bd}`,background:p.modus===m?C.acBg:"transparent",cursor:"pointer",textAlign:"center",opacity:hasData(p)&&p.modus!==m?0.4:1}}><div style={{fontSize:22}}>{i}</div><div style={{fontWeight:700,fontSize:12,marginTop:2}}>{t}</div></div>)}</div></div>
     <div style={$.card}><div style={$.cardT}>Zustand Rahmen</div><div style={{display:"flex",gap:4}}>{["Keine","Einfach","Freitext","Detailliert"].map(z=><div key={z} onClick={()=>setProj({...p,zustandModus:z})} style={{flex:1,padding:"7px 2px",borderRadius:6,border:`1px solid ${(p.zustandModus||"Keine")===z?C.ac:C.bd}`,background:(p.zustandModus||"Keine")===z?C.acBg:"transparent",cursor:"pointer",textAlign:"center",fontSize:11,fontWeight:600}}>{z}</div>)}</div></div>
     {/* Project Defaults */}
     <div style={$.card}><div style={$.cardT}>Standardwerte (Projekt)</div>
@@ -2239,7 +2252,7 @@ function App(){
     <div style={$.card}><div style={$.cardT}>Räume zusammenführen</div><div style={{fontSize:11,color:C.tx2,marginBottom:6}}>Räume aus einer Sicherung (ZIP mit Fotos oder JSON) eines anderen Geräts in dieses Projekt übernehmen. Bereits vorhandene Räume werden nicht dupliziert.</div><label style={{...$.btn,...$.bO,...$.bS,cursor:"pointer"}}>📂 ZIP/JSON-Datei auswählen<input type="file" accept=".zip,.json,application/zip,application/json" style={{display:"none"}} onChange={e=>{const f=e.target.files[0];e.target.value="";impFile(f,true);}} /></label></div>
     <div style={$.card}><div style={$.cardT}>Legende</div><div style={{display:"flex",gap:12,fontSize:12}}><span><b style={{color:C.sM}}>M</b> Messwert</span><span><b style={{color:C.sH}}>H</b> Herstellerang.</span><span><b style={{color:C.sP}}>P</b> Planungsdaten</span></div></div>
     {p.id&&projects.find(x=>x.id===p.id)&&<div style={{...$.card,borderColor:C.err+"40"}}><button style={{...$.btn,...$.bD,...$.bS}} onClick={()=>{if(confirm("Projekt löschen?"))delProj(p.id);}}>Projekt löschen</button></div>}
-  </div>{Toast}</div>;}
+  </div>{askModal()}{Toast}</div>;}
 
   // SURVEY
   if(view==="survey"){const p=proj;const s=pSt(p);const tl=traktList(p),useT=tl.length>0;
@@ -2258,14 +2271,14 @@ function App(){
     const tGroups=useT?[...tl,""].map(t=>({t,rooms:(p.rooms||[]).filter(r=>(r.trakt||"")===t)})).filter(g=>g.t||g.rooms.length):[];
   return <div className="app" style={$.app}><div style={$.hdr}><button style={$.hdrB} onClick={()=>setView("home")}>← Projekte</button><div style={$.hdrT}>{p.name||"Projekt"}</div><button style={$.hdrB} title="Pläne & Unterlagen" onClick={()=>openDocs("survey")}>🗺{(p.docs||[]).length?" "+p.docs.length:""}</button><button style={$.hdrB} onClick={()=>setView("setup")}>⚙</button></div><div className="body" style={$.body}>
     <div style={{display:"flex",gap:6,marginBottom:10}}><div style={$.stat}><div style={$.statV}>{s.rooms}</div><div style={$.statL}>Räume</div></div><div style={$.stat}><div style={$.statV}>{s.g}</div><div style={$.statL}>Vergl.</div></div><div style={$.stat}><div style={{...$.statV,color:C.ac}}>{s.m}</div><div style={$.statL}>Mess.</div></div><div style={$.stat}><div style={$.statV}>{s.ph}</div><div style={$.statL}>Fotos</div></div></div>
-    {profOf(p)&&<div onClick={()=>setView("setup")} style={{fontSize:12,color:C.tx2,margin:"-2px 2px 10px",cursor:"pointer"}}>Profil: <b style={{color:profMess(p)?C.ac:C.tx}}>{profOf(p).name}</b>{profCustom(p)?" (angepasst)":""}{profMess(p)?" · Fortschritt = gemessen":""} <span style={{color:C.ac}}>· ändern</span></div>}
+    {profOf(p)&&<div onClick={()=>setView("setup")} style={{fontSize:12,color:C.tx2,margin:"-2px 2px 10px",cursor:"pointer"}}>Profil: <b style={{color:profMess(p)?C.ac:C.tx}}>{profOf(p).name}</b>{profCustom(p)?" (angepasst)":""}{profMess(p)?" · Fortschritt = erledigt":""} <span style={{color:C.ac}}>· ändern</span></div>}
     {(p.typen||[]).length>0&&<div onClick={()=>{setTypFrom("survey");setView("typen");}} style={{fontSize:12,color:C.tx2,margin:"-4px 2px 10px",cursor:"pointer"}}>🧩 Fenstertypen: <b style={{color:C.tx}}>{p.typen.length}</b> <span style={{color:C.ac}}>· verwalten</span></div>}
     <div style={{...$.card,padding:12}}><div style={$.cardT}>Export {s.ph>0&&<span style={{textTransform:"none",fontWeight:400,color:C.tx3}}>· Fotos ~{s.mb.toFixed(1)} MB</span>}</div><div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
       <button style={{...$.btn,...$.bP,...$.bS,flex:"1 1 45%"}} onClick={()=>{try{doExcelExport(p);flash("Excel ✓");}catch(e){flash("Fehler");}}} >📊 Excel</button>
       <button style={{...$.btn,...$.bO,...$.bS,flex:"1 1 45%"}} onClick={()=>{doCSVExport(p);flash("CSV ✓");}}>📄 CSV</button>
       <button style={{...$.btn,...$.bO,...$.bS,flex:"1 1 45%"}} disabled={!!busyMsg} onClick={async()=>{setBusyMsg("ZIP wird erstellt…");try{const r=await doZipExport(p,(i,t)=>setBusyMsg(`ZIP wird erstellt… ${i}/${t}`));flash(`ZIP ✓ (${r.n} Fotos${r.nd?`, ${r.nd} Unterlagen`:""})`+(r.miss?` – ${r.miss} fehlen`:""));}catch(e){console.error(e);if(e&&e.fuerNutzer)alert(e.message);else flash("ZIP fehlgeschlagen: "+(e&&e.message||e));}setBusyMsg("");}}>📦 Sicherung: Daten + Fotos (ZIP)</button>
       <button style={{...$.btn,...$.bO,...$.bS,flex:"1 1 45%"}} onClick={()=>{doJSONExport(p);flash("Daten ✓");}}>📃 Nur Daten (JSON)</button>
-    </div><div style={{fontSize:10,color:C.tx3,marginTop:6}}>Die ZIP-Sicherung enthält alle Fotos (Ordner „fotos", lesbar benannt) und lässt sich auf jedem Gerät wieder importieren.</div></div>
+    </div><div style={{fontSize:10,color:C.tx3,marginTop:6}}>Die ZIP-Sicherung enthält alle Fotos (Ordner «fotos», lesbar benannt) und lässt sich auf jedem Gerät wieder importieren.</div></div>
     {(p.rooms||[]).length>0&&<button style={{...$.btn,...$.bO,...$.bS,...$.bBl,marginBottom:10}} onClick={()=>openAdd()}>+ Raum hinzufügen</button>}
     {(p.rooms||[]).length===0&&!useT?<div style={$.empty}><div style={{fontSize:38,marginBottom:8}}>🏢</div><div style={{fontWeight:700}}>Keine Räume</div><div style={{fontSize:12,marginTop:6}}>Mehrere Gebäudeteile/Trakte? In der Einrichtung (⚙) anlegen.</div></div>
     :useT?tGroups.map(g=>{const key="T:"+g.t,isCol=collapsed[key];return <div key={key} style={{...$.card,padding:"10px 12px"}}>
@@ -2290,7 +2303,7 @@ function App(){
     return sk?<span style={{...$.badge,background:C.warnBg,color:C.warn}} title={sk.grund}>n. m.</span>:vgGemessen(p,v)?ok:<span style={{...$.badge,background:C.sf2,color:C.tx3}}>offen</span>;};
   const fenCard=(p,rm,f,from)=>{
     const openVg=v=>{setRoom(rm);setFen(f);setVg(v);setNumVal("");setMsFrom(from==="fenster"&&fenFrom!=="measure"?"fenster":"");setView("measure");};
-    const fld=(f,[k,d])=>{  // Feld eines Abschnitts rendern (Sonderfelder: Zustand Rahmen, Geometrie, Rahmenmaße)
+    const fld=(f,[k,d])=>{  // Feld eines Abschnitts rendern (Sonderfelder: Zustand Rahmen, Geometrie, Rahmenmasse)
       if(d.t==="zustand")return <ZustInp key={k} modus={p.zustandModus} value={f.zustandRahmen||""} onChange={v=>setZu(rm.id,f.id,v)}/>;
       if(d.t==="geo")return <div key={k} style={{marginBottom:8}}><GeoEditor geo={f.geometrie} onChange={(ng,op)=>geoEdit(rm.id,f.id,ng,op)} verglasungen={f.verglasungen} aspect={geoAspect(f.data?.fensterBreite,f.data?.fensterHoehe)} onJump={vgId=>{const vv=(f.verglasungen||[]).find(x=>x.id===vgId);if(vv)openVg(vv);}} onSync={()=>geoEdit(rm.id,f.id,f.geometrie,{t:"sync"})} getVorbilder={()=>geoVorbilder(p,f.id)} onClear={()=>clearGeo(rm,f)}/></div>;
       if(d.t==="masse")return <div key={k} style={{marginBottom:8}}><label style={$.lbl}>{d.label}</label><RahmenMasse val={f.rahmenmasse} onChange={nm=>setMasse(rm.id,f.id,nm)}/></div>;
@@ -2342,12 +2355,12 @@ function App(){
         if(!vs.length)return <div key={f.id} style={rowS} onClick={()=>setFenEd({fId:f.id})}>{nrLink(f)}<span style={{flex:1,fontSize:12,color:C.tx3}}>keine Verglasung</span>{dots(f)}</div>;
         const nd=vs.filter(v=>vgDone(p,f,v)).length;
         return <div key={f.id} style={{borderBottom:`1px solid ${C.bd}`}}>
-          <div style={{display:"flex",alignItems:"center",gap:8,padding:"9px 2px 4px"}}>{nrLink(f)}{sk}<span style={{flex:1,fontSize:11,color:nd===vs.length?C.ok:C.tx2}}>{nd}/{vs.length} {mess?"gemessen":"erfasst"}</span>{dots(f)}</div>
+          <div style={{display:"flex",alignItems:"center",gap:8,padding:"9px 2px 4px"}}>{nrLink(f)}{sk}<span style={{flex:1,fontSize:11,color:nd===vs.length?C.ok:C.tx2}}>{nd}/{vs.length} {mess?"erledigt":"erfasst"}</span>{dots(f)}</div>
           {vs.map(v=><div key={v.id} style={{...rowS,borderBottom:"none",padding:"7px 2px 7px 14px"}} onClick={()=>openMs(f,v)}><span style={{fontWeight:700,fontSize:13,color:C.tx2,minWidth:26}}>V{v.nr}</span>{msTxt(v)}{vgBadge(p,f,v)}<span style={{color:C.tx3}}>›</span></div>)}
         </div>;})}</div>}{raumFotos}</>;
   return <div className="app" style={$.app}><div style={$.hdr}><button style={$.hdrB} onClick={()=>setView(fromPlan?"plan":"survey")}>{fromPlan?"← Plan":"← Räume"}</button><div style={$.hdrT}>{rm.raumnummer||rm.raumId} · {rm.geschoss}{rm.trakt?<span style={{color:C.tx2,fontWeight:500}}> · {rm.trakt}</span>:null}</div><button style={$.hdrB} onClick={()=>setEdR({trakt:rm.trakt||"",geschoss:rm.geschoss||"EG",raumnummer:rm.raumnummer||"",raumId:rm.raumId||""})} title="Raum bearbeiten">✎</button>{hasPlanFor("room",rm)&&<button style={$.hdrB} title="Im Plan zeigen / verorten" onClick={()=>planFor("room",rm)}>🗺</button>}<button style={$.hdrB} onClick={()=>{setDupQty(1);setModal("dupR");}} title="Raum duplizieren">⧉</button><button style={{...$.hdrB,color:C.err}} title="Raum löschen" onClick={()=>{const i=inhaltOf(rm);if(confirm(`Raum ${rm.raumnummer||rm.raumId||""} löschen?`+(i?` Er enthält ${i}.`:"")+" Das lässt sich nicht rückgängig machen."))delRoom(rm.id);}}>🗑</button></div><div className="body" style={$.body}>
     <div style={{display:"flex",gap:6,marginBottom:10}}><div style={$.stat}><div style={$.statV}>{rs.g}</div><div style={$.statL}>Vergl.</div></div><div style={$.stat}><div style={{...$.statV,color:C.ac}}>{rs.m}</div><div style={$.statL}>Mess.</div></div>{!isV&&<div style={$.stat}><div style={$.statV}>{rs.f}</div><div style={$.statL}>Fenster</div></div>}</div>
-    {mess&&<div style={{marginBottom:10}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:11,color:C.tx2,marginBottom:3}}><span>{profOf(p).name}: {rs.e}/{rs.g} gemessen</span><button style={{...$.btn,...$.bO,...$.bS,padding:"3px 9px",fontSize:11}} onClick={()=>setShowAll(x=>!x)}>{showAll?"Kompakte Liste":"Alle Angaben"}</button></div><div style={$.prog}><div style={$.progF(rs.g?rs.e/rs.g*100:0)}/></div></div>}
+    {mess&&<div style={{marginBottom:10}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:11,color:C.tx2,marginBottom:3}}><span>{profOf(p).name}: {rs.e}/{rs.g} erledigt{rs.nm?` · ${rs.nm} n. m.`:""}</span><button style={{...$.btn,...$.bO,...$.bS,padding:"3px 9px",fontSize:11}} onClick={()=>setShowAll(x=>!x)}>{showAll?"Kompakte Liste":"Alle Angaben"}</button></div><div style={$.prog}><div style={$.progF(rs.g?rs.e/rs.g*100:0)}/></div></div>}
     {/* Quick add with custom input */}
     {isV&&<div style={{...$.card,padding:10}}>
       <div style={{display:"flex",gap:5,alignItems:"center",flexWrap:"wrap"}}>
@@ -2482,8 +2495,8 @@ function App(){
           {orphans.length>0&&<div style={{marginTop:12}}><div style={{...$.cardT,marginBottom:4}}>Messfotos ohne Wert ({orphans.length})</div><ThumbRow photos={orphans} title="Messfoto ohne Wert" onDel={pid=>delPh(rm.id,f.id,v.id,pid)}/></div>}
         </div>}
       </div>;};
-  return <div className="app" style={$.app}><div style={$.hdr}><button style={$.hdrB} onClick={navBack}>{msFrom==="fenster"?"← Fenster":fromPlan?"← Plan":"← Raum"}</button><div style={$.hdrT}>{rm.raumnummer} · {label}</div>{!isV&&<button style={$.hdrB} title="Ganzes Fenster anzeigen" onClick={navFen}>🪟</button>}<button style={{...$.hdrB,color:C.err}} title={isV?"Eintrag löschen":"Verglasung löschen"} onClick={delHere}>🗑</button>{!isV&&hasPlanFor("fen",rm,f)&&<button style={$.hdrB} title="Im Plan zeigen / verorten" onClick={()=>guardNav(()=>planFor("fen",rm,f))}>🗺</button>}</div><div className="body" style={$.body}>
-    <div style={{marginBottom:10}}><div style={{display:"flex",justifyContent:"space-between",fontSize:11,color:C.tx2,marginBottom:3}}><span>Verglasung {idx+1}/{tot}</span><span>{msd}/{tot} {mess?"gemessen":"erfasst"}</span></div><div style={$.prog}><div style={$.progF(tot>0?(msd/tot)*100:0)}/></div></div>
+  return <div className="app" style={$.app}><div style={$.hdr}><button style={$.hdrB} onClick={navBack}>{msFrom==="fenster"?"← Fenster":fromPlan?"← Plan":"← Raum"}</button><div style={$.hdrT}>{rm.raumnummer} · {isV?f.nr:`${f.nr} · V${v.nr}`}</div>{!isV&&<button style={$.hdrB} title="Ganzes Fenster anzeigen" onClick={navFen}>🪟</button>}<button style={{...$.hdrB,color:C.err}} title={isV?"Eintrag löschen":"Verglasung löschen"} onClick={delHere}>🗑</button>{!isV&&hasPlanFor("fen",rm,f)&&<button style={$.hdrB} title="Im Plan zeigen / verorten" onClick={()=>guardNav(()=>planFor("fen",rm,f))}>🗺</button>}</div><div className="body" style={$.body}>
+    <div style={{marginBottom:10}}><div style={{display:"flex",justifyContent:"space-between",fontSize:11,color:C.tx2,marginBottom:3}}><span>Verglasung {idx+1}/{tot}</span><span>{msd}/{tot} {mess?"erledigt":"erfasst"}</span></div><div style={$.prog}><div style={$.progF(tot>0?(msd/tot)*100:0)}/></div></div>
     {!isV&&fenSkizze(f)&&(()=>{const lf=geoLeaves(f.geometrie).find(l=>l.node.vg===v.id);  // Mini-Skizze: Feld dieser Verglasung hervorgehoben, Tippen springt zur anderen Verglasung
       return <div style={{...$.card,padding:10,display:"flex",gap:12,alignItems:"center"}}>
         <div style={{width:130,flexShrink:0}}><GeoSvg mini geo={f.geometrie} aspect={geoAspect(f.data?.fensterBreite,f.data?.fensterHoehe)} verglasungen={f.verglasungen} highlightVg={v.id} onSel={(pth,n)=>{if(n.vg&&n.vg!==v.id){const i=all.findIndex(x=>x.v.id===n.vg);if(i>=0)navTo(i);}}}/></div>
